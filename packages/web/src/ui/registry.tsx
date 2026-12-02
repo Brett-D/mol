@@ -44,7 +44,7 @@ export const REGISTRY: Record<WinKind, WinDef> = {
   'recovery-code': { component: RecoveryCode, title: () => 'Your Recovery Code', icon: () => APP_ICON, ...fixed },
   buddylist: {
     component: BuddyList,
-    title: () => `${me.value?.screenName ?? ''}'s Buddy List`,
+    title: () => `${me.value?.displayName ?? ''}'s Buddy List`,
     phoneTitle: () => 'Buddies',
     icon: () => APP_ICON,
   },

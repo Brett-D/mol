@@ -100,7 +100,8 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
     }
     const id = newId();
     tx(db, () => {
-      if (db.prepare('SELECT 1 FROM users WHERE sn_norm = ?').get(norm)) fail(409, 'name_taken');
+      // Also can't take a name someone already shows as their display name.
+    if (db.prepare('SELECT 1 FROM users WHERE sn_norm = ? OR dn_norm = ?').get(norm, norm)) fail(409, 'name_taken');
       if (invite) {
         const r = db
           .prepare('UPDATE invites SET uses = uses + 1 WHERE code = ? AND uses < max_uses AND revoked = 0')

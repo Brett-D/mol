@@ -19,6 +19,7 @@ export function idleText(since: number | null): string {
 export function myMolMenu(): MenuItem[] {
   return [
     { label: 'Edit Profile && Buddy Icon...', onClick: () => openWin('profile') },
+    { label: 'Change Display Name...', onClick: () => openWin('profile') },
     { label: 'Open Chats...', onClick: () => openWin('chats') },
     { label: 'My Uploads...', onClick: () => openWin('uploads') },
     { label: 'Away Message...', onClick: () => openWin('away') },
@@ -70,8 +71,8 @@ function BuddyRow({
     try {
       const level = await warnUser(u.id, anonymous);
       const c = [...conversations.value.values()].find((x) => x.type === 'im' && x.members.includes(u.id));
-      if (c) addSystemLine(c.id, `You warned ${u.screenName}${anonymous ? ' anonymously' : ''}. Their warning level is now ${level}%.`);
-      else openWin('alert', { title: 'MOL', text: `You warned ${u.screenName}. Their warning level is now ${level}%.` }, { key: `alert:${Date.now()}` });
+      if (c) addSystemLine(c.id, `You warned ${u.displayName}${anonymous ? ' anonymously' : ''}. Their warning level is now ${level}%.`);
+      else openWin('alert', { title: 'MOL', text: `You warned ${u.displayName}. Their warning level is now ${level}%.` }, { key: `alert:${Date.now()}` });
     } catch (e) {
       alertErr(e);
     }
@@ -112,6 +113,7 @@ function BuddyRow({
       <button
         class={`buddy ${selected ? 'sel' : ''} ${idle ? 'idle' : ''} ${offline ? 'offline' : ''} ${arrived ? 'arrive' : ''}`}
         data-buddy={u.screenName}
+        title={u.displayName !== u.screenName ? `${u.displayName} (${u.screenName})` : undefined}
         onClick={() => {
           if (lp.wasLong()) return;
           onSelect();
@@ -133,14 +135,14 @@ function BuddyRow({
           {p.away && <img class="away-badge" src={ui('away')} alt="away" />}
         </span>
         <span class="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {u.screenName}
+          {u.displayName}
           {blocked && <span class="tag"> (blocked)</span>}
         </span>
         {p.away && <span class="tag">away</span>}
         {idle && <span class="tag">idle {idleText(p.idleSince)}</span>}
         {p.warning > 0 && <span class="tag">{p.warning}%</span>}
       </button>
-      {menu && <ActionMenu at={menu} title={u.screenName} items={items} onClose={() => setMenu(null)} />}
+      {menu && <ActionMenu at={menu} title={u.displayName !== u.screenName ? `${u.displayName} (${u.screenName})` : u.displayName} items={items} onClose={() => setMenu(null)} />}
     </>
   );
 }
@@ -248,7 +250,7 @@ export function BuddyList() {
           <div class={`tree ${vault.value.prefs.smallListIcons ? 'small-icons' : ''}`} role="tree">
             {groups.map((g) => {
               const members = g.ids.map((id) => all.get(id)).filter((u): u is PublicUser => !!u && u.id !== myId);
-              const on = members.filter((u) => u.presence.online).sort((a, b) => a.screenName.localeCompare(b.screenName));
+              const on = members.filter((u) => u.presence.online).sort((a, b) => a.displayName.localeCompare(b.displayName));
               return (
                 <div key={g.name}>
                   <button class="grp" onClick={() => toggle(g.name)}>
@@ -381,7 +383,7 @@ function ListSetup({ sel, setSel }: { sel: string | null; setSel: (s: string | n
                   }}
                 >
                   <BuddyIcon class="bi pixel" user={u} />
-                  {u.screenName}
+                  {u.displayName}
                 </button>
               ))}
           </div>

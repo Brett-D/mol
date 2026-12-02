@@ -150,7 +150,10 @@ export interface Presence {
 
 export interface PublicUser {
   id: string;
+  /** The login name; Get Info always shows it. */
   screenName: string;
+  /** What everyone sees (defaults to the screen name). */
+  displayName: string;
   boxPk: string;
   signPk: string;
   keyVersion: number;
@@ -163,6 +166,7 @@ export interface PublicUser {
 export interface Me {
   id: string;
   screenName: string;
+  displayName: string;
   isAdmin: boolean;
   warning: number;
   keyVersion: number;
@@ -271,6 +275,13 @@ export const AdminWallpaperBody = z.object({
   locked: z.boolean().optional(),
   cooldownMin: z.number().int().min(0).max(1440).optional(),
   threshold: z.number().int().min(1).max(100).optional(),
+});
+
+export const NamesBody = z.object({
+  /** null puts your screen name back. */
+  displayName: z.string().max(80).nullable().optional(),
+  /** Same screen name with different capitals or spaces (AIM's \"Format Screen Name\"). */
+  screenName: z.string().max(32).optional(),
 });
 
 export const LibraryVisibilityBody = z.object({

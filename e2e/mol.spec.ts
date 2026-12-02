@@ -522,6 +522,28 @@ test('MOL Messenger mode is touch friendly and can switch back', async ({}, test
   await ctx.close();
 });
 
+test('people can change their display name and everyone sees it live', async () => {
+  await bob.getByRole('button', { name: 'Start' }).click();
+  await bob.getByRole('button', { name: /Profile & Buddy Icon/ }).click();
+  const prof = win(bob, 'profile');
+  await prof.getByLabel('Display name').fill('Bobby D');
+  await prof.getByRole('button', { name: 'Save' }).first().click();
+  await expect(prof).toContainText('Everyone now sees your new name.');
+  await expect(bob.locator('.xp-window[data-win=buddylist] .xp-title')).toContainText("Bobby D's Buddy List");
+
+  const row = win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]');
+  await expect(row).toContainText('Bobby D');
+  await expect(row).toHaveAttribute('title', 'Bobby D (Bob Dobbs)');
+  await row.click({ button: 'right' });
+  await max.locator('.ctx-menu').getByRole('menuitem', { name: 'Get Info' }).click();
+  const info = max.locator('[data-win=info]').last();
+  await expect(info.locator('.screen-name')).toContainText('Bob Dobbs');
+
+  await prof.getByLabel('Display name').fill('Max Admin');
+  await prof.getByRole('button', { name: 'Save' }).first().click();
+  await expect(prof).toContainText(/changed your name recently|already uses that name/);
+});
+
 test('the server never stored any plaintext', async () => {
   const hits: string[] = [];
   const scan = (dir: string) => {

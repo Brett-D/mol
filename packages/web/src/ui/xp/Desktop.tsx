@@ -72,7 +72,7 @@ function StartMenu({ onClose }: { onClose: () => void }) {
     <div class="start-menu" ref={ref} role="menu">
       <div class="start-head">
         {meUser ? <BuddyIcon user={meUser} class="pixel" /> : <img src="/app-icons/mol-icon-64.png" alt="" />}
-        {me.value?.screenName ?? 'MOL'}
+        {me.value?.displayName ?? 'MOL'}
       </div>
       <div class="start-cols">
         <div class="start-left">

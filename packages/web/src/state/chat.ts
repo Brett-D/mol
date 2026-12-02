@@ -423,12 +423,12 @@ function setPresence(userId: string, presence: PublicUser['presence']): void {
   if (!wasOnline && presence.online) {
     if (isBuddy) {
       sound('door-open');
-      showBalloon('MOL', `${u.screenName} has signed on.`);
+      showBalloon('MOL', `${userName(u.id)} has signed on.`);
     }
-    imLine(userId, `${u.screenName} signed on at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
+    imLine(userId, `${userName(u.id)} signed on at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
   } else if (wasOnline && !presence.online) {
     if (isBuddy) sound('door-close');
-    imLine(userId, `${u.screenName} signed off at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
+    imLine(userId, `${userName(u.id)} signed off at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
     clearTyping(userId);
   }
 }
@@ -469,6 +469,7 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
       const next = new Map(users.value);
       next.set(msg.user.id, { ...msg.user, presence: prev?.presence ?? msg.user.presence });
       users.value = next;
+      if (me.value && msg.user.id === me.value.id) me.value = { ...me.value, screenName: msg.user.screenName, displayName: msg.user.displayName };
       if (prev && prev.keyVersion !== msg.user.keyVersion) {
         for (const [convId, c] of conversations.value) if (c.members.includes(msg.user.id)) sendEpoch.delete(convId);
       }

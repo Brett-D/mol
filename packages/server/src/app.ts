@@ -15,6 +15,7 @@ import { convRoutes } from './routes/convs.ts';
 import { libraryRoutes } from './routes/library.ts';
 import { wallpaperRoutes } from './routes/wallpaper.ts';
 import { soundRoutes } from './routes/sounds.ts';
+import { nameRoutes } from './routes/names.ts';
 import { socialRoutes } from './routes/social.ts';
 import type { Ctx } from './session.ts';
 import { HttpError, newToken } from './util.ts';
@@ -128,6 +129,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   libraryRoutes(app, ctx);
   wallpaperRoutes(app, ctx);
   soundRoutes(app, ctx);
+  nameRoutes(app, ctx);
   wsRoutes(app, ctx);
 
   if (fs.existsSync(path.join(cfg.webDist, 'index.html'))) {

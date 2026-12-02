@@ -17,7 +17,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx): void {
     requireAdmin(ctx, req);
     return db
       .prepare(
-        `SELECT u.id, u.screen_name AS screenName, u.is_admin AS isAdmin, u.disabled, u.created_at AS createdAt,
+        `SELECT u.id, u.screen_name AS screenName, u.display_name AS displayName, u.is_admin AS isAdmin, u.disabled, u.created_at AS createdAt,
           (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = u.id) AS lastSeen
          FROM users u ORDER BY u.sn_norm`,
       )

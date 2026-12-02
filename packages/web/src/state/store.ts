@@ -159,7 +159,8 @@ export function resetState(): void {
 }
 
 export function userName(id: string): string {
-  return users.value.get(id)?.screenName ?? 'Someone';
+  const u = users.value.get(id);
+  return u ? u.displayName || u.screenName : 'Someone';
 }
 
 let balloonSeq = 0;

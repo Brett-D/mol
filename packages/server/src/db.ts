@@ -218,6 +218,25 @@ CREATE TABLE IF NOT EXISTS wallpaper_votes (
 );`);
     },
   },
+  {
+    version: 5,
+    name: 'display names',
+    up: (db) => {
+      db.exec(`ALTER TABLE users ADD COLUMN display_name TEXT;
+ALTER TABLE users ADD COLUMN dn_norm TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_dn_norm ON users(dn_norm) WHERE dn_norm IS NOT NULL;
+CREATE TABLE IF NOT EXISTS name_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  old_name TEXT,
+  new_name TEXT,
+  changed_by TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS name_changes_user ON name_changes(user_id, created_at);`);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.reduce((v, m) => Math.max(v, m.version), 1);

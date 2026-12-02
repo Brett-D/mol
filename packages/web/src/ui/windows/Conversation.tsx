@@ -148,7 +148,7 @@ function Line({ m, room }: { m: ChatMsg; room: boolean }) {
     );
   }
   const mine = m.senderId === me.value?.id;
-  const name = mine ? me.value!.screenName : userName(m.senderId);
+  const name = mine ? me.value!.displayName : userName(m.senderId);
   const auto = m.content?.type === 'text' && m.content.auto;
   const ts = vault.value.prefs.timestamps ? <span class="ts">({fmtTime(m.createdAt)})</span> : null;
   const showIcon = room || isPhone();
@@ -681,7 +681,7 @@ function useSplitter(initial: number) {
 export function imTitle(convId: string): string {
   const c = conversations.value.get(convId);
   if (!c) return 'Instant Message';
-  return `${me.value?.screenName ?? ''} : ${convTitle(c)} - Instant Message`;
+  return `${me.value?.displayName ?? ''} : ${convTitle(c)} - Instant Message`;
 }
 
 export function IMWindow() {
@@ -718,7 +718,7 @@ export function IMWindow() {
   const info = () => openWin('info', { userId: otherId }, { key: `info:${otherId}` });
   const saveTranscript = () => {
     const lines = convMessages(c.id).value.map((m) => {
-      const who = m.system ? '' : `${m.senderId === me.value?.id ? me.value?.screenName : userName(m.senderId)}: `;
+      const who = m.system ? '' : `${m.senderId === me.value?.id ? me.value?.displayName : userName(m.senderId)}: `;
       const body = m.system ?? (m.content?.type === 'text' ? m.content.rich.runs.map((r) => r.text ?? `:${r.smiley}:`).join('') : m.content?.type === 'file' ? `[file] ${m.content.file.name}` : '[unreadable]');
       return `[${new Date(m.createdAt).toLocaleString()}] ${who}${body}`;
     });
@@ -753,7 +753,7 @@ export function IMWindow() {
             { label: 'Insert', items: [{ label: 'Smiley, picture or file: use the toolbar', disabled: true }] },
             { label: 'People', items: peopleItems },
           ]}
-          right={`${me.value?.screenName}'s Warning Level: ${warning}%`}
+          right={`${me.value?.displayName}'s Warning Level: ${warning}%`}
         />
       )}
       {changed && (

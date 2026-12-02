@@ -663,6 +663,56 @@ describe('server default sounds', () => {
   });
 });
 
+describe('display names', () => {
+  it('lets people pick a unique display name, separate from the screen name they sign on with', async () => {
+    const bws = await connect(bob);
+    const got: any[] = [];
+    bws.on('message', (d) => got.push(JSON.parse(String(d))));
+    const r = await carol.req('PUT', '/api/me/names', { displayName: 'Carol  the Great ' });
+    expect(r.status).toBe(200);
+    expect(r.body.me).toMatchObject({ screenName: 'Carol', displayName: 'Carol the Great' });
+    await waitFor(() => got.some((m) => m.t === 'user' && m.user.id === carol.id && m.user.displayName === 'Carol the Great'));
+    bws.close();
+    const seen = (await bob.users()).find((u) => u.id === carol.id)!;
+    expect(seen).toMatchObject({ screenName: 'Carol', displayName: 'Carol the Great' });
+    expect(seen.boxPk).toBe(toB64(carol.identity.boxPk));
+
+    // One change an hour, unless you're an admin.
+    expect((await carol.req('PUT', '/api/me/names', { displayName: 'Carol 2' })).body.error).toBe('name_cooldown');
+  });
+
+  it('refuses impersonation, invisible characters and taken names', async () => {
+    const tries: [unknown, string][] = [
+      ['bobb', 'name_taken'],
+      [' carolTHEgreat', 'name_taken'],
+      ['Admin Max', 'name_taken'],
+      ['\u200b', 'bad_display_name'],
+      ['Bo\u200bb', 'bad_display_name'],
+      ['x'.repeat(25), 'bad_display_name'],
+    ];
+    for (const [displayName, error] of tries) {
+      expect((await alice.req('PUT', '/api/me/names', { displayName })).body.error).toBe(error);
+    }
+    const invite = (await admin.req('POST', '/api/admin/invites', {})).body.code;
+    expect((await new Client('Carol The Great').signup({ invite })).body.error).toBe('name_taken');
+  });
+
+  it('allows formatting the screen name, and admins can reset names and see the history', async () => {
+    expect((await alice.req('PUT', '/api/me/names', { screenName: 'Bob B' })).body.error).toBe('format_only');
+    const f = await alice.req('PUT', '/api/me/names', { screenName: 'aLiCe' });
+    expect(f.body.me).toMatchObject({ screenName: 'aLiCe', displayName: 'aLiCe' });
+    expect((await new Client('x').req('POST', '/api/auth/prelogin', { screenName: 'alice' })).status).toBe(200);
+    await alice.req('PUT', '/api/me/names', { screenName: 'Alice' }).catch(() => undefined);
+
+    expect((await bob.req('POST', `/api/admin/users/${carol.id}/reset-name`)).status).toBe(403);
+    expect((await admin.req('POST', `/api/admin/users/${carol.id}/reset-name`)).status).toBe(200);
+    expect((await bob.users()).find((u) => u.id === carol.id)!.displayName).toBe('Carol');
+    const hist = (await admin.req('GET', '/api/admin/name-changes')).body as { userId: string; kind: string; newName: string | null }[];
+    expect(hist.filter((h) => h.userId === carol.id).map((h) => h.kind)).toEqual(['reset', 'display']);
+    expect((await alice.req('GET', '/api/admin/name-changes')).status).toBe(403);
+  });
+});
+
 describe('files, admin and storage', () => {
   it('stores encrypted file blocks for members only', async () => {
     const im: Conversation = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;

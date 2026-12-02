@@ -62,6 +62,7 @@ rule out a man-in-the-middle.
 - Typing indicators and presence.
 
 - **The MOL Library**: icons, pictures/GIFs and sounds people upload to share (or keep as "Only me") are stored readable by the server, like buddy icons. The upload screens say so. Photos are re-encoded in the browser and JPEG metadata is stripped on the server, so GPS/EXIF data isn't shared. Pictures you send *inside* an IM are still end-to-end encrypted. Items can be switched between shared and private by their owner (or an admin); private items are only served to their owner and are never cached by the browser.
+- **Display names** are visible to the server and everyone, like profiles. Encryption keys and key pinning are tied to the account id, so renaming never changes who you're talking to; Get Info always shows the real screen name.
 - **Server default sounds** the admin sets are served to everyone (like the built-in sounds). Picking a library sound stores a server-owned copy.
 - **The shared desktop wallpaper**: which wallpaper is showing, who changed it and when (the last 50 changes), and thumbs-down votes are stored readable by the server and shown to everyone. Uploaded wallpapers are shared library pictures.
 

@@ -34,14 +34,14 @@ function MeScreen() {
       <div class="who">
         <BuddyIcon user={u} class="pixel" />
         <div>
-          <b>{me.value?.screenName}</b>
+          <b>{me.value?.displayName}</b>
           <div class="muted">{myAway.value ? 'Away' : 'Online'} · warning {me.value?.warning ?? 0}%</div>
         </div>
       </div>
       <div class="card">
         <button onClick={() => openWin('profile')}>
           <img src={ui('expressions')} alt="" />
-          Profile & buddy icon
+          Profile, display name & buddy icon
         </button>
         <button onClick={() => openWin('profile', { tab: 'icon' })}>
           <img src={ui('expressions')} alt="" />
@@ -189,7 +189,7 @@ export function PhoneShell() {
     buddies: { title: 'Buddies', el: <BuddyList />, kind: 'buddylist' },
     chats: { title: 'Chats', el: <Chats />, kind: 'chats' },
     away: { title: 'Away Message', el: <AwayWindow />, kind: 'away' },
-    me: { title: me.value?.screenName ?? 'Me', el: <MeScreen />, kind: 'about' },
+    me: { title: me.value?.displayName ?? 'Me', el: <MeScreen />, kind: 'about' },
   };
 
   return (

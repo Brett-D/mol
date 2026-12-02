@@ -25,6 +25,8 @@ export interface UserRow {
   id: string;
   screen_name: string;
   sn_norm: string;
+  display_name: string | null;
+  dn_norm: string | null;
   salt: string;
   kdf: string;
   auth_hash: string;
@@ -61,6 +63,7 @@ export function toMe(db: Db, u: UserRow): Me {
   return {
     id: u.id,
     screenName: u.screen_name,
+    displayName: u.display_name ?? u.screen_name,
     isAdmin: !!u.is_admin,
     warning: warningOf(db, u.id),
     keyVersion: u.key_version,

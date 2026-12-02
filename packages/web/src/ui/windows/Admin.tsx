@@ -11,6 +11,7 @@ import { AdminSounds } from './AdminSounds.tsx';
 interface AdminUser {
   id: string;
   screenName: string;
+  displayName: string | null;
   isAdmin: boolean;
   disabled: boolean;
   createdAt: number;
@@ -95,6 +96,7 @@ export function Admin() {
                   <td>
                     <b>{u.screenName}</b>
                     {u.isAdmin && <span class="muted"> (admin)</span>}
+                    {u.displayName && <div class="muted">shows as "{u.displayName}"</div>}
                   </td>
                   <td>{u.online ? 'online' : u.lastSeen ? fmtAgo(u.lastSeen) : '-'}</td>
                   <td>{u.disabled ? <span class="err">disabled</span> : 'active'}</td>
@@ -121,6 +123,15 @@ export function Admin() {
                         >
                           Reset password
                         </button>
+                        {u.displayName && (
+                          <button
+                            class="btn"
+                            style={{ minWidth: 0 }}
+                            onClick={() => void act(() => post(`/api/admin/users/${u.id}/reset-name`), `Display name reset to ${u.screenName}.`)}
+                          >
+                            Reset name
+                          </button>
+                        )}
                         <button
                           class="btn"
                           style={{ minWidth: 0 }}
@@ -136,6 +147,7 @@ export function Admin() {
             </tbody>
           </table>
         )}
+        {tab === 'users' && <NameHistory />}
         {tab === 'invites' && (
           <>
             <fieldset class="group">
@@ -378,5 +390,46 @@ export function Admin() {
         </button>
       </div>
     </div>
+  );
+}
+
+interface NameChange {
+  id: number;
+  userId: string;
+  screenName: string;
+  kind: 'display' | 'format' | 'reset';
+  oldName: string | null;
+  newName: string | null;
+  changedBy: string | null;
+  createdAt: number;
+}
+
+/** Recent display-name changes, so admins can spot impersonation. */
+function NameHistory() {
+  const [rows, setRows] = useState<NameChange[]>([]);
+  useEffect(() => {
+    void get<NameChange[]>('/api/admin/name-changes').then(setRows).catch(() => undefined);
+  }, []);
+  if (!rows.length) return null;
+  return (
+    <fieldset class="group">
+      <legend>Name changes</legend>
+      <table class="grid name-history">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td>{fmtAgo(r.createdAt)}</td>
+              <td>
+                <b>{r.screenName}</b>
+              </td>
+              <td>
+                {r.kind === 'reset' ? `reset by ${r.changedBy ? userName(r.changedBy) : 'admin'}: ` : r.kind === 'format' ? 'formatted: ' : ''}
+                {r.oldName ?? '-'} → {r.newName ?? r.screenName}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </fieldset>
   );
 }

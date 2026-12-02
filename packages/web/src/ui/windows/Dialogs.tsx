@@ -18,6 +18,7 @@ import {
   soundDuration,
 } from '../../lib/library.ts';
 import { confirmVisibility } from './Uploads.tsx';
+import { NamesEditor } from './Names.tsx';
 import { createRoom, inviteToRoom, openIM, setAway, setBlocked, acceptInvite, declineInvite, convWindowKey } from '../../state/chat.ts';
 import { changePassword, enablePush, regenerateRecovery } from '../../state/session.ts';
 import {
@@ -64,7 +65,10 @@ export function GetInfo() {
       <div class="row" style={{ alignItems: 'flex-start' }}>
         <BuddyIcon user={u} size={96} class="pixel big-icon" />
         <div class="grow">
-          <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{u.screenName}</div>
+          <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{u.displayName}</div>
+          <div class="screen-name">
+            Screen name: <b>{u.screenName}</b>
+          </div>
           <div>{p.online ? (p.away ? 'Away' : p.idleSince ? `Idle for ${idleText(p.idleSince)}` : 'Online') : 'Offline'}</div>
           <div class="muted">Warning level: {p.warning}%</div>
           <div class="muted">Member since {new Date(u.createdAt).toLocaleDateString()}</div>
@@ -86,12 +90,12 @@ export function GetInfo() {
         <div class="safety">{safetyNumber(fromB64(u.signPk), fromB64(u.boxPk))}</div>
         {!isMe && (
           <div class="muted" style={{ fontSize: '11px', marginTop: '4px' }}>
-            To be sure nobody is in the middle, check that {u.screenName} sees the same number on their Get Info for themselves.
+            To be sure nobody is in the middle, check that {u.displayName} sees the same number on their Get Info for themselves.
           </div>
         )}
         {changed && (
           <div class="banner-warn" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-            <span>⚠ {u.screenName}'s security key changed since you first saw them (usually after a password reset).</span>
+            <span>⚠ {u.displayName} ({u.screenName})'s security key changed since you first saw them (usually after a password reset).</span>
             <button class="btn" onClick={() => acceptNewKey(u)}>
               Trust the new key
             </button>
@@ -248,6 +252,7 @@ export function ProfileWindow() {
       <div class="tab-panel pad" style={{ gap: '6px', overflow: 'auto' }}>
         {tab === 'profile' ? (
           <>
+            <NamesEditor />
             <div>Tell your buddies about yourself. Everyone on MOL can read your profile.</div>
             <div style={{ position: 'relative', flex: 1, display: 'flex' }}>
               <div ref={ed} class="editor sunken grow" contentEditable role="textbox" aria-label="Profile" style={{ minHeight: '120px' }} />
@@ -707,8 +712,8 @@ export function AddBuddy() {
   const listed = new Set(groups.flatMap((g) => g.ids));
   const people = [...users.value.values()]
     .filter((u) => u.id !== me.value?.id && !listed.has(u.id))
-    .filter((u) => u.screenName.toLowerCase().includes(filter.toLowerCase()))
-    .sort((a, b) => a.screenName.localeCompare(b.screenName));
+    .filter((u) => `${u.displayName} ${u.screenName}`.toLowerCase().includes(filter.toLowerCase()))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
   const add = (u: PublicUser) =>
     updateVault((v) => {
       let g = v.groups.find((x) => x.name === group);
@@ -734,7 +739,9 @@ export function AddBuddy() {
         {people.map((u) => (
           <div class="item" key={u.id}>
             <BuddyIcon user={u} size={24} class="pixel" />
-            <span class="grow">{u.screenName}</span>
+            <span class="grow" title={u.screenName}>
+              {u.displayName}
+            </span>
             <button class="btn" style={{ minWidth: 0 }} onClick={() => add(u)}>
               Add
             </button>
@@ -756,7 +763,7 @@ export function AddBuddy() {
 export function NewRoom() {
   const win = useWin();
   const close = useClose();
-  const [name, setName] = useState(`${me.value?.screenName ?? 'My'}'s Chat`);
+  const [name, setName] = useState(`${me.value?.displayName ?? 'My'}'s Chat`);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e: Event) => {
@@ -805,7 +812,7 @@ export function InviteOut() {
   if (!c) return <div class="pad">That room is gone.</div>;
   const candidates = [...users.value.values()]
     .filter((u) => !c.members.includes(u.id) && !c.pending.includes(u.id) && u.id !== me.value?.id)
-    .sort((a, b) => Number(b.presence.online) - Number(a.presence.online) || a.screenName.localeCompare(b.screenName));
+    .sort((a, b) => Number(b.presence.online) - Number(a.presence.online) || a.displayName.localeCompare(b.displayName));
   const send = async () => {
     setBusy(true);
     const failed: string[] = [];
@@ -836,7 +843,9 @@ export function InviteOut() {
               }}
             />
             <BuddyIcon user={u} size={20} class="pixel" />
-            <span class="grow">{u.screenName}</span>
+            <span class="grow" title={u.screenName}>
+              {u.displayName}
+            </span>
             <span class="muted">{u.presence.online ? 'online' : ''}</span>
           </label>
         ))}

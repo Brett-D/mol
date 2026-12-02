@@ -10,6 +10,7 @@ export function publicUser(ctx: Ctx, u: UserRow, viewerId: string | null): Publi
   return {
     id: u.id,
     screenName: u.screen_name,
+    displayName: u.display_name ?? u.screen_name,
     boxPk: u.box_pk,
     signPk: u.sign_pk,
     keyVersion: u.key_version,
