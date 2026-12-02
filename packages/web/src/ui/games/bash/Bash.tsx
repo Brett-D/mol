@@ -527,6 +527,10 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
   });
   refs.current.settings = settings;
   refs.current.overlay = overlay;
+  // Menus need the mouse back.
+  useEffect(() => {
+    if ((overlay === 'pause' || overlay === 'shop') && document.pointerLockElement) document.exitPointerLock?.();
+  }, [overlay]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
