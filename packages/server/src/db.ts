@@ -2,7 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SCHEMA = `
+/** Version 1: the schema as first deployed. Never edit it; add a migration below instead. */
+const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   screen_name TEXT NOT NULL,
@@ -137,6 +138,31 @@ CREATE TABLE IF NOT EXISTS room_links (
   expires_at INTEGER NOT NULL,
   revoked INTEGER NOT NULL DEFAULT 0
 );
+-- People waiting to be let into a room. A member's client verifies and admits them (the server can't, it has no keys).
+CREATE TABLE IF NOT EXISTS join_requests (
+  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  link_id TEXT,
+  proof TEXT,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (conv_id, user_id)
+);
+`;
+
+export type Db = DatabaseSync;
+
+/**
+ * Ordered schema migrations. Each runs once, inside a transaction, and must only ADD things
+ * (tables, columns, indexes) so existing chats and history are never dropped or rewritten.
+ * Steps should be idempotent (IF NOT EXISTS / column checks) in case a database is partly there.
+ */
+export const MIGRATIONS: { version: number; name: string; up: (db: DatabaseSync) => void }[] = [
+  {
+    version: 2,
+    name: 'shared library',
+    up: (db) => {
+      db.exec(`
 -- Shared library: icons, pictures/GIFs and sounds that everyone on MOL can use (deliberately not E2E).
 CREATE TABLE IF NOT EXISTS library (
   id TEXT PRIMARY KEY,
@@ -152,21 +178,59 @@ CREATE TABLE IF NOT EXISTS library (
 );
 CREATE INDEX IF NOT EXISTS library_owner_hash ON library(owner_id, hash);
 CREATE INDEX IF NOT EXISTS library_kind ON library(kind, created_at);
--- People waiting to be let into a room. A member's client verifies and admits them (the server can't, it has no keys).
-CREATE TABLE IF NOT EXISTS join_requests (
-  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL,
-  link_id TEXT,
-  proof TEXT,
-  created_at INTEGER NOT NULL,
-  PRIMARY KEY (conv_id, user_id)
-);
-`;
+`);
+    },
+  },
+];
 
-export type Db = DatabaseSync;
+export const SCHEMA_VERSION = MIGRATIONS.reduce((v, m) => Math.max(v, m.version), 1);
 
-export function openDb(dataDir: string | ':memory:'): Db {
+export function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
+  return (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
+}
+
+export interface MigrationResult {
+  from: number;
+  to: number;
+  backup: string | null;
+}
+
+/** Brings the database up to SCHEMA_VERSION, taking a VACUUM INTO backup first when anything is pending. */
+export function migrate(db: DatabaseSync, backupDir: string | null): MigrationResult {
+  let version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+  const hasData = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+  if (version === 0) {
+    // Fresh database, or one created before versioning existed (that one is version 1).
+    db.exec(SCHEMA_V1);
+    db.exec('PRAGMA user_version = 1');
+    version = 1;
+  }
+  const pending = MIGRATIONS.filter((m) => m.version > version).sort((a, b) => a.version - b.version);
+  const result: MigrationResult = { from: version, to: version, backup: null };
+  if (!pending.length) return result;
+  if (hasData && backupDir) {
+    fs.mkdirSync(backupDir, { recursive: true });
+    const file = path.join(backupDir, `mol-v${version}-before-v${pending[pending.length - 1].version}-${Date.now()}.db`);
+    db.prepare('VACUUM INTO ?').run(file);
+    result.backup = file;
+    pruneLocalBackups(backupDir, 5);
+  }
+  for (const m of pending) {
+    tx(db, () => {
+      m.up(db);
+      db.exec(`PRAGMA user_version = ${m.version}`);
+    });
+    result.to = m.version;
+  }
+  return result;
+}
+
+function pruneLocalBackups(dir: string, keep: number): void {
+  const files = fs.readdirSync(dir).filter((f) => f.startsWith('mol-v') && f.endsWith('.db')).sort();
+  for (const f of files.slice(0, Math.max(0, files.length - keep))) fs.rmSync(path.join(dir, f), { force: true });
+}
+
+export function openDb(dataDir: string | ':memory:'): { db: Db; migration: MigrationResult } {
   let file = ':memory:';
   if (dataDir !== ':memory:') {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -175,8 +239,8 @@ export function openDb(dataDir: string | ':memory:'): Db {
   const db = new DatabaseSync(file);
   // App Service's /home is a network share, where WAL is unsafe; the classic rollback journal works there.
   db.exec('PRAGMA journal_mode = DELETE; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-  db.exec(SCHEMA);
-  return db;
+  const migration = migrate(db, dataDir === ':memory:' ? null : path.join(dataDir, 'backups'));
+  return { db, migration };
 }
 
 export function tx<T>(db: Db, fn: () => T): T {

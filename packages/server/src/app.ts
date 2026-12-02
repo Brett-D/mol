@@ -39,7 +39,8 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
     trustProxy: cfg.trustProxy > 0 ? (_addr: string, hop: number) => hop < cfg.trustProxy : false,
     bodyLimit: 1024 * 1024,
   });
-  const db = opts.db ?? openDb(cfg.dataDir);
+  const opened = opts.db ? null : openDb(cfg.dataDir);
+  const db = opts.db ?? opened!.db;
   initSettings(db, cfg);
   const store =
     opts.store ?? (cfg.storageAccountUrl ? await createBlobStore(cfg.storageAccountUrl) : new LocalFileStore(cfg.dataDir));
@@ -53,6 +54,15 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
     throttle: new SendThrottle(),
     log: app.log,
   };
+
+  if (opened && opened.migration.from !== opened.migration.to) {
+    app.log.warn(`Database upgraded from schema v${opened.migration.from} to v${opened.migration.to} (backup: ${opened.migration.backup ?? 'none needed'})`);
+    // Keep an off-box copy of the pre-upgrade database too.
+    if (opened.migration.backup && store.kind === 'blob') {
+      const file = opened.migration.backup;
+      void store.uploadBackup(file, path.basename(file)).catch((e) => app.log.error({ err: String(e) }, 'pre-upgrade backup upload failed'));
+    }
+  }
 
   if (!hasAdmin(ctx)) {
     app.log.warn(`No MOL admin yet. Sign up with admin setup code: ${adminSetupCode(ctx)}`);

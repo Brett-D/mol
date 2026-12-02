@@ -46,13 +46,17 @@ export async function saveIdentity(userId: string, screenName: string, id: Ident
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
   plain.fill(0);
   await idb('readwrite', (s) => s.put({ userId, screenName, key, iv, ct } satisfies Saved, 'identity'));
+  await idb('readwrite', (s) => s.delete('key'));
 }
 
 export async function loadIdentity(): Promise<{ userId: string; screenName: string; raw: Uint8Array } | null> {
   try {
     const saved = await idb<Saved | undefined>('readonly', (s) => s.get('identity'));
-    if (!saved?.key) return null;
-    const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(saved.iv) }, saved.key, saved.ct));
+    if (!saved) return null;
+    // Older versions kept the key in a separate record; still read those so saved sign-ins keep working.
+    const key = saved.key ?? (await idb<CryptoKey | undefined>('readonly', (s) => s.get('key')));
+    if (!key) return null;
+    const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(saved.iv) }, key, saved.ct));
     return { userId: saved.userId, screenName: saved.screenName, raw };
   } catch {
     return null;
