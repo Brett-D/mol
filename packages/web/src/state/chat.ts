@@ -13,6 +13,7 @@ import {
 import { fromB64 } from '@mol/shared/b64';
 import { type Content, ContentSchema } from '@mol/shared/content';
 import type {
+  ClientWsMsg,
   Conversation,
   ConvState,
   EpochKeyRow,
@@ -51,6 +52,7 @@ import {
 import { pinnedSignPk, reconcileUsers, updateVault } from './vault.ts';
 import { handleWallpaperMsg } from './wallpaper.ts';
 import { dispatchRelay, RecentIds, type RelayPayload } from './relay.ts';
+import { handlePgMessage } from './publicGames.ts';
 import { activeWin, findWin, flashWin, openWin, closeKey } from './windows.ts';
 
 const epochKeys = new Map<string, Uint8Array>();
@@ -579,6 +581,12 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
     case 'relay':
       void handleRelay(msg);
       break;
+    case 'pg-lobby':
+    case 'pg-snap':
+    case 'pg-event':
+    case 'pg-summary':
+      handlePgMessage(msg);
+      break;
     case 'rate':
       // Our own clock, so a phone whose clock is off still refills correctly.
       sendRate.value = { tokens: msg.tokens, cost: msg.cost, at: Date.now() };
@@ -851,6 +859,11 @@ export function openPendingConversation(): void {
   const id = pendingConv;
   pendingConv = null;
   if (id && conversations.value.has(id)) openConversation(id);
+}
+
+/** Sends a raw WebSocket message (games). Dropped while disconnected. */
+export function sendWs(msg: ClientWsMsg): void {
+  socket?.send(msg);
 }
 
 export function sendStatus(): void {

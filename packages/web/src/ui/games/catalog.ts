@@ -18,6 +18,11 @@ export interface GameDef {
   load: () => Promise<{ default: ComponentType }>;
   /** Played with others from a chat (Games button); not listed in the Games folder on its own. */
   multi?: { min: number; max: number; modes?: { id: string; name: string }[] };
+  /**
+   * Runs on the server (see docs/games-api.md): listed in the Games folder as a public lobby anyone
+   * online can join. State is server-visible, so the UI labels it "Public game lobby".
+   */
+  public?: true;
 }
 
 const svg = (body: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">${body}</svg>`)}`;
@@ -106,8 +111,9 @@ export const GAMES: GameDef[] = [
   },
 ];
 
-/** Games for the Games folder (multiplayer-only games start from a chat). */
-export const SOLO_GAMES = GAMES.filter((g) => !g.multi);
+/** Games for the Games folder: one-player games and public lobbies (other multiplayer games start from a chat). */
+export const SOLO_GAMES = GAMES.filter((g) => !g.multi && !g.public);
+export const PUBLIC_GAMES = GAMES.filter((g) => g.public);
 export const MULTI_GAMES = GAMES.filter((g) => g.multi);
 
 export const gameById = (id: string) => GAMES.find((g) => g.id === id);

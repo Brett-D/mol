@@ -1,7 +1,9 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useWin } from '../components/common.tsx';
-import { gameById, openGame, SOLO_GAMES } from './catalog.ts';
+import { api } from '../../lib/api.ts';
+import { pgSummary } from '../../state/publicGames.ts';
+import { type GameDef, gameById, openGame, PUBLIC_GAMES, SOLO_GAMES } from './catalog.ts';
 import './games.css';
 
 /** Window that loads and runs one game. */
@@ -32,18 +34,27 @@ export function GameHost() {
 
 /** The Games folder (Start → Games, the desktop, and Me → Games on phones). */
 export function GamesFolder() {
+  useEffect(() => {
+    if (PUBLIC_GAMES.length) api<typeof pgSummary.value>('GET', '/api/games/public').then((s) => (pgSummary.value = s), () => {});
+  }, []);
+  const tile = (g: GameDef, extra?: string) => (
+    <button key={g.id} class="game-tile" data-open-game={g.id} onClick={() => openGame(g.id)} onDblClick={() => openGame(g.id)}>
+      <img src={g.icon} alt="" draggable={false} />
+      <span>
+        <b>{g.name}</b>
+        <small>{g.blurb}</small>
+        {extra && <small class="game-public">{extra}</small>}
+      </span>
+    </button>
+  );
   return (
     <div class="games-folder">
       <div class="muted games-hint">To play with friends, open an IM or chat room and press Games.</div>
-      {SOLO_GAMES.map((g) => (
-        <button key={g.id} class="game-tile" data-open-game={g.id} onClick={() => openGame(g.id)} onDblClick={() => openGame(g.id)}>
-          <img src={g.icon} alt="" draggable={false} />
-          <span>
-            <b>{g.name}</b>
-            <small>{g.blurb}</small>
-          </span>
-        </button>
-      ))}
+      {PUBLIC_GAMES.map((g) => {
+        const n = pgSummary.value.find((s) => s.game === g.id)?.members ?? 0;
+        return tile(g, `Public game lobby · ${n ? `${n} playing` : 'nobody yet'}`);
+      })}
+      {SOLO_GAMES.map((g) => tile(g))}
     </div>
   );
 }

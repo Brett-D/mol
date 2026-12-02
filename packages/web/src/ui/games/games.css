@@ -96,3 +96,7 @@
 .lobby-player small {
   color: #557;
 }
+.game-public {
+  color: #2a6a2a;
+  font-style: italic;
+}

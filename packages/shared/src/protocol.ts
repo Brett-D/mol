@@ -151,6 +151,10 @@ export const ClientWs = z.discriminatedUnion('t', [
     ct: z.string().max(8192),
     sig: z.string().max(128),
   }),
+  /** Public (server-run) games, see docs/games-api.md. room = 'public' or a chat invite's session id. */
+  z.object({ t: z.literal('pg-join'), game: z.string().max(32), room: z.string().max(64).default('public'), mode: z.string().max(32).optional() }),
+  z.object({ t: z.literal('pg-leave'), game: z.string().max(32), room: z.string().max(64).default('public') }),
+  z.object({ t: z.literal('pg-in'), game: z.string().max(32), room: z.string().max(64).default('public'), input: z.unknown() }),
 ]);
 export type ClientWsMsg = z.infer<typeof ClientWs>;
 
@@ -278,6 +282,41 @@ export interface ServerSound {
 }
 export type ServerSounds = Partial<Record<SoundSlotId, ServerSound>>;
 
+// ---- Public (server-run) games: docs/games-api.md ----
+
+export type PgPhase = 'waiting' | 'countdown' | 'playing' | 'results';
+
+export interface PgPlayer {
+  id: string;
+  name: string;
+  team?: number;
+}
+
+export interface PgLobbyState {
+  game: string;
+  room: string;
+  mode: string;
+  phase: PgPhase;
+  /** Everyone in the lobby (playing or waiting/spectating). */
+  members: PgPlayer[];
+  /** Who's in the current round. */
+  playing: string[];
+  countdownEndsAt: number | null;
+  round: number;
+  /** Last round's ranking (shown during 'results'). */
+  results: { id: string; score: string }[] | null;
+  min: number;
+  max: number;
+  tickHz: number;
+}
+
+/** Who's in each public lobby, for the Games folder and the "N people are skiing" toast. */
+export interface PgSummary {
+  game: string;
+  members: number;
+  phase: PgPhase;
+}
+
 export const WALLPAPER_BUILTINS = ['hills', 'dunes', 'night', 'ocean', 'autumn', 'mol'] as const;
 export const WallpaperPositions = ['center', 'tile', 'stretch', 'fill'] as const;
 export const WallpaperBody = z.object({
@@ -343,6 +382,10 @@ export type ServerWsMsg =
   | { t: 'invite'; invite: RoomInvite }
   | { t: 'join-request'; convId: string }
   | { t: 'sound-defaults'; defaults: ServerSounds }
+  | { t: 'pg-lobby'; lobby: PgLobbyState }
+  | { t: 'pg-snap'; game: string; room: string; tick: number; snap: unknown }
+  | { t: 'pg-event'; game: string; room: string; event: Record<string, unknown> }
+  | { t: 'pg-summary'; games: PgSummary[] }
   | { t: 'relay'; convId: string; senderId: string; id: string; epochId: string; nonce: string; ct: string; sig: string }
   /** Your send-rate bucket after a send (drives the bars under Send). */
   | { t: 'rate'; tokens: number; cost: number; at: number }

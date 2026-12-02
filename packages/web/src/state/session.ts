@@ -245,6 +245,7 @@ function connect(): void {
     (msg) => handleServerMessage(msg, kicked),
     () => {
       markConnected();
+      window.dispatchEvent(new Event('mol:reconnected'));
       sendStatus();
       sendVisible();
       void processJoinRequests();

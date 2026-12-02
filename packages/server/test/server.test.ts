@@ -791,6 +791,69 @@ describe('live game relay', () => {
   });
 });
 
+describe('public game lobbies', () => {
+  it('runs a server-side game: join, countdown, ticks with snapshots, input, results and summaries', async () => {
+    const lobbies = built.ctx.lobbies;
+    lobbies.register({
+      id: 'test-count',
+      tickHz: 50,
+      snapEvery: 2,
+      minPlayers: 2,
+      maxPlayers: 4,
+      countdownSec: 0.1,
+      joinInProgress: false,
+      maxRoundSec: 10,
+      modes: ['first-to-3'],
+      create: (ctx, players) => {
+        const score = new Map(players.map((p) => [p.id, 0]));
+        let ticks = 0;
+        return {
+          join: () => false,
+          leave: (id) => void score.delete(id),
+          input: (id, input) => {
+            const add = (input as { add?: unknown })?.add;
+            if (typeof add === 'number' && score.has(id)) score.set(id, score.get(id)! + Math.min(1, add));
+          },
+          tick: () => void ticks++,
+          snapshot: () => ({ ticks, score: Object.fromEntries(score), seed: ctx.seed, mode: ctx.mode }),
+          results: () => {
+            const done = [...score].find(([, s]) => s >= 3);
+            return done ? [...score].sort((a, b) => b[1] - a[1]).map(([id, s]) => ({ id, score: `${s}` })) : null;
+          },
+        };
+      },
+    });
+    const watcher = await connect(carol);
+    const seen: any[] = [];
+    watcher.on('message', (d) => seen.push(JSON.parse(String(d))));
+    const [a, b] = await Promise.all([connect(admin), connect(bob)]);
+    const got: any[] = [];
+    a.on('message', (d) => got.push(JSON.parse(String(d))));
+    a.send(JSON.stringify({ t: 'pg-join', game: 'nope' }));
+    await waitFor(() => got.some((m) => m.t === 'error' && m.code === 'no_such_game'));
+    a.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
+    await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.members.length === 1 && m.lobby.phase === 'waiting'));
+    await waitFor(() => seen.some((m) => m.t === 'pg-summary' && m.games.some((g: any) => g.game === 'test-count' && g.members === 1)));
+    b.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
+    await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'countdown'));
+    await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'playing' && m.lobby.playing.length === 2));
+    await waitFor(() => got.some((m) => m.t === 'pg-snap' && m.game === 'test-count' && m.snap.ticks > 2));
+    for (let i = 0; i < 3; i++) a.send(JSON.stringify({ t: 'pg-in', game: 'test-count', input: { add: 99 } }));
+    await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'results'));
+    const res = got.find((m) => m.t === 'pg-lobby' && m.lobby.phase === 'results').lobby.results;
+    expect(res[0]).toEqual({ id: admin.id, score: '3' });
+    expect(got.filter((m) => m.t === 'pg-snap').every((m) => m.snap.mode === 'first-to-3')).toBe(true);
+
+    // Closing the last connection leaves the lobby; an empty lobby goes away.
+    b.close(1000);
+    await waitFor(() => lobbies.lobby('test-count')?.members.size === 1);
+    a.close(1000);
+    await waitFor(() => !lobbies.lobby('test-count'));
+    await waitFor(() => seen.findLast((m) => m.t === 'pg-summary')?.games.length === 0);
+    watcher.close();
+  });
+});
+
 describe('files, admin and storage', () => {
   it('stores encrypted file blocks for members only', async () => {
     const im: Conversation = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;
