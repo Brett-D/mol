@@ -21,6 +21,8 @@ import { DisplayProperties } from './windows/Display.tsx';
 import { MyUploads } from './windows/Uploads.tsx';
 import { NotifyHelper } from './windows/Notify.tsx';
 import { PictureViewer } from './windows/Picture.tsx';
+import { GameHost, GamesFolder } from './games/Host.tsx';
+import { GAMES_ICON, gameById } from './games/catalog.ts';
 import { About, Chats, MyComputer, ReadMe, RecycleBin } from './windows/Flavor.tsx';
 import { RoomLinkWindow } from './windows/RoomLink.tsx';
 import { SignOn } from './windows/SignOn.tsx';
@@ -32,11 +34,16 @@ export interface WinDef {
   /** Shorter title for Messenger mode's header bar. */
   phoneTitle?: (w: Win) => string;
   icon: (w: Win) => string;
-  resizable?: boolean;
+  resizable?: boolean | ((w: Win) => boolean);
   minimizable?: boolean;
 }
 
 const fixed = { resizable: false };
+
+export const isResizable = (w: Win) => {
+  const r = REGISTRY[w.kind].resizable;
+  return typeof r === 'function' ? r(w) : r !== false;
+};
 
 export const REGISTRY: Record<WinKind, WinDef> = {
   signon: { component: SignOn, title: () => 'Sign On', phoneTitle: () => 'MOL', icon: () => APP_ICON, ...fixed },
@@ -84,6 +91,13 @@ export const REGISTRY: Record<WinKind, WinDef> = {
   roomlink: { component: RoomLinkWindow, title: () => 'Chat Room Invite Link', phoneTitle: () => 'Invite link', icon: () => ui('link') },
   display: { component: DisplayProperties, title: () => 'Display Properties', phoneTitle: () => 'Wallpaper', icon: () => ui('image'), ...fixed },
   notify: { component: () => <div class="pad scroll" style={{ height: '100%' }}><NotifyHelper /></div>, title: () => 'Install MOL & Notifications', phoneTitle: () => 'Notifications', icon: () => APP_ICON },
+  games: { component: GamesFolder, title: () => 'Games', icon: () => GAMES_ICON },
+  game: {
+    component: GameHost,
+    title: (w) => gameById(w.props.game)?.name ?? 'Game',
+    icon: (w) => gameById(w.props.game)?.icon ?? GAMES_ICON,
+    resizable: (w) => gameById(w.props.game)?.resizable !== false,
+  },
   picture: { component: PictureViewer, title: () => 'MOL Picture Viewer', phoneTitle: () => 'Picture', icon: () => ui('image') },
   uploads: { component: MyUploads, title: () => 'My Uploads', icon: () => ui('image') },
   about: { component: About, title: () => 'About MOL', icon: () => APP_ICON, ...fixed, minimizable: false },

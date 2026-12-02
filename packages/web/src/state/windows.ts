@@ -29,7 +29,9 @@ export type WinKind =
   | 'display'
   | 'uploads'
   | 'notify'
-  | 'picture';
+  | 'picture'
+  | 'games'
+  | 'game';
 
 export interface Win {
   id: string;
@@ -76,6 +78,7 @@ const SIZES: Partial<Record<WinKind, [number, number]>> = {
   uploads: [480, 460],
   notify: [420, 420],
   picture: [680, 540],
+  games: [460, 380],
 };
 
 export const wins = signal<Win[]>([]);
@@ -102,7 +105,7 @@ function place(kind: WinKind, w: number, h: number): { x: number; y: number } {
 export function openWin(
   kind: WinKind,
   props: Record<string, any> = {},
-  opts: { key?: string; focus?: boolean; flash?: boolean } = {},
+  opts: { key?: string; focus?: boolean; flash?: boolean; size?: [number, number] } = {},
 ): Win {
   const key = opts.key ?? kind;
   const existing = wins.value.find((w) => w.key === key);
@@ -112,7 +115,7 @@ export function openWin(
     if (Object.keys(props).length) updateWin(existing.id, { props: { ...existing.props, ...props } });
     return wins.value.find((w) => w.id === existing.id)!;
   }
-  const [w, h] = SIZES[kind] ?? [400, 320];
+  const [w, h] = opts.size ?? SIZES[kind] ?? [400, 320];
   const vw = typeof window === 'undefined' ? 1024 : window.innerWidth;
   const vh = typeof window === 'undefined' ? 768 : window.innerHeight - 30;
   const ww = Math.min(w, vw - 16);

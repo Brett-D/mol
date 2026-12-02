@@ -5,6 +5,7 @@ import { closeWin, openWin, type Win, wins } from '../../state/windows.ts';
 import { unreadCount } from '../../state/chat.ts';
 import { APP_ICON, BuddyIcon, ui, WinCtx } from '../components/common.tsx';
 import { REGISTRY } from '../registry.tsx';
+import { GAMES_ICON } from '../games/catalog.ts';
 import { openPeopleMenu, openRoomMenu } from '../windows/Conversation.tsx';
 import { BuddyList } from '../windows/BuddyList.tsx';
 import { AwayWindow } from '../windows/Dialogs.tsx';
@@ -58,6 +59,10 @@ function MeScreen() {
         <button onClick={() => openWin('prefs', { tab: 'sounds' })}>
           <img src={ui('setup')} alt="" />
           Sounds
+        </button>
+        <button onClick={() => openWin('games')}>
+          <img src={GAMES_ICON} alt="" />
+          Games
         </button>
         <button onClick={() => openWin('notify')}>
           <img src={APP_ICON} alt="" />
