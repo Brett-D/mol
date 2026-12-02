@@ -19,6 +19,9 @@ describe('smileys and emoji', () => {
     expect(list.length).toBeGreaterThan(1500);
     expect(new Set(list.map((e) => e.g)).size).toBe(EMOJI_GROUPS.length);
     expect(searchEmoji(list, 'pizza')[0].e).toBe('🍕');
+    // "#️⃣" starts with '#' like a category header; it and everything after it must still load.
+    expect(list.some((e) => e.n === 'keycap: #')).toBe(true);
+    expect(list.some((e) => e.n === 'red circle' && EMOJI_GROUPS[e.g].name === 'Symbols')).toBe(true);
     expect(searchEmoji(list, 'red heart')[0].e).toBe('❤️');
     // No skin-tone variants.
     expect(list.some((e) => /[\u{1F3FB}-\u{1F3FF}]/u.test(e.e))).toBe(false);

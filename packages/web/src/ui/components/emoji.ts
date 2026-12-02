@@ -27,10 +27,11 @@ export function parseEmoji(data: string): Emoji[] {
   let g = -1;
   let sub = '';
   for (const line of data.split('\n')) {
-    if (line.startsWith('#')) {
+    // Headers are '#' or '@' straight before a letter; the keycap emoji "#️⃣" also starts with '#'.
+    if (/^#[A-Za-z]/.test(line)) {
       g = EMOJI_GROUPS.findIndex((x) => x.name === line.slice(1));
       sub = '';
-    } else if (line.startsWith('@')) sub = line.slice(1);
+    } else if (/^@[A-Za-z]/.test(line)) sub = line.slice(1);
     else if (g >= 0) {
       const sp = line.indexOf(' ');
       if (sp <= 0) continue;

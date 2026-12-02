@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type CalcState, type Key, DIV_ZERO, display, hasMemory, initialState, paste, press } from '../src/ui/games/calc-logic.ts';
+import { type CalcState, type Key, DIV_ZERO, display, hasMemory, initialState, OVERFLOW, paste, press } from '../src/ui/games/calc-logic.ts';
 
 const run = (keys: string, s: CalcState = initialState) =>
   keys
@@ -48,6 +48,11 @@ describe('Calculator', () => {
     s = run('3 M+ C 1 + MR =', s);
     expect(display(s)).toBe('9');
     expect(hasMemory(run('MC', s))).toBe(false);
+    // Adding past the largest number shows Overflow and leaves memory as it was.
+    let big = paste(initialState, '1e308');
+    big = run('MS M+', big);
+    expect(display(big)).toBe(OVERFLOW);
+    expect(display(run('C MR', big))).toBe(display(paste(initialState, '1e308')));
   });
 
   it('handles percent, square root and paste', () => {

@@ -145,8 +145,11 @@ export function press(s: CalcState, key: Key): CalcState {
       return { ...s, entry: format(s.memory), exact: s.memory, fresh: true, ready: true };
     case 'MS':
       return { ...s, memory: value(s), fresh: true };
-    case 'M+':
-      return { ...s, memory: s.memory + value(s), fresh: true };
+    case 'M+': {
+      // Memory never holds Infinity: an overflowing add shows Overflow and keeps the old memory.
+      const m = s.memory + value(s);
+      return Number.isFinite(m) ? { ...s, memory: m, fresh: true } : { ...s, error: OVERFLOW };
+    }
     default:
       return digit(s, key);
   }
