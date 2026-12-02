@@ -10,7 +10,7 @@ import { drawWorld } from './bomber/draw.ts';
 import { Follower, Looks, type Pos, type Pt } from './bomber/follow.ts';
 import { COLOURS, TILE } from './bomber/sprites.ts';
 import { GONE_MS, Lobby, type MatchRoom, useMatchRoom } from './lobby.tsx';
-import type { Match } from './match.ts';
+import { type Match, rankingOf } from './match.ts';
 
 /**
  * Bomber Arena: 2-4 players in a maze of crates, dropping bombs. The host runs the simulation
@@ -476,7 +476,7 @@ function HowTo() {
 
 function Finished({ match }: { match: Match }) {
   const win = useWin();
-  const ranking = (match.results?.ranking as { id: string; score: string }[] | undefined) ?? [];
+  const ranking = rankingOf(match.results?.ranking);
   return (
     <div class="pad game-lobby">
       <b>This Bomber Arena match is over.</b>

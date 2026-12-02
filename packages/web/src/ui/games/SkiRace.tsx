@@ -1,4 +1,5 @@
 import { useSignal } from '@preact/signals';
+import { rankingOf } from './match.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { usePublicGame } from '../../state/publicGames.ts';
@@ -529,7 +530,7 @@ function ChatRace() {
       </Lobby>
     );
 
-  const ranking = (match.results?.ranking as Ranking | undefined) ?? null;
+  const ranking: Ranking | null = match.results ? rankingOf(match.results.ranking) : null;
   const racing = match.players.includes(myId);
   return (
     <RaceView
