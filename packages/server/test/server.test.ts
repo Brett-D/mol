@@ -848,6 +848,11 @@ describe('public game lobbies', () => {
     expect(board[0]).toMatchObject({ userId: admin.id, best: '3', value: 3, wins: 1, rounds: 1 });
     expect(board[1]).toMatchObject({ userId: bob.id, wins: 0, rounds: 1 });
     expect((await bob.req('GET', '/api/games/test-count/leaderboard?mode=first-to-3&period=year')).status).toBe(400);
+    // A draw (shared first place) is nobody's win.
+    const { saveResults, leaderboard } = await import('../src/games/scores.ts');
+    saveResults(built.ctx.db)({ game: 'draw-test', mode: 'm', room: 'public', round: 1, ranking: [{ id: admin.id, score: 'Draw', place: 1 }, { id: bob.id, score: 'Draw', place: 1 }] });
+    saveResults(built.ctx.db)({ game: 'draw-test', mode: 'm', room: 'chat-room', round: 2, ranking: [{ id: admin.id, score: 'Win' }] });
+    expect(leaderboard(built.ctx.db, 'draw-test', 'm', 'day').map((r) => [r.wins, r.rounds])).toEqual([[0, 1], [0, 1]]);
     expect(got.filter((m) => m.t === 'pg-snap').every((m) => m.snap.mode === 'first-to-3')).toBe(true);
 
     // A second tab with the same lobby open: closing that one doesn't take the player out.

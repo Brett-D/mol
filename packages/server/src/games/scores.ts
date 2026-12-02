@@ -19,7 +19,8 @@ export function saveResults(db: Db): OnResults {
     tx(db, () =>
       ranking.forEach((r, i) => {
         const value = typeof r.value === 'number' && Number.isFinite(r.value) ? r.value : null;
-        ins.run(game, mode, round, r.id, i + 1, ranking.length, r.score.slice(0, 64), value, at, r.id);
+        const place = Number.isInteger(r.place) && r.place! >= 1 ? r.place! : i + 1;
+        ins.run(game, mode, round, r.id, place, ranking.length, r.score.slice(0, 64), value, at, r.id);
       }),
     );
   };
@@ -38,8 +39,10 @@ export function leaderboard(db: Db, game: string, mode: string, period: keyof ty
   const since = period === 'all' ? 0 : now - LEADERBOARD_PERIODS[period];
   const rows = db
     .prepare(
-      `SELECT user_id AS userId, COUNT(*) AS rounds, SUM(CASE WHEN place = 1 AND players > 1 THEN 1 ELSE 0 END) AS wins, MAX(value) AS value
-       FROM game_scores WHERE game = ? AND mode = ? AND at >= ? GROUP BY user_id`,
+      `SELECT user_id AS userId, COUNT(*) AS rounds, SUM(CASE WHEN place = 1 AND players > 1 AND NOT EXISTS (
+         SELECT 1 FROM game_scores o WHERE o.game = s.game AND o.mode = s.mode AND o.round = s.round AND o.at = s.at AND o.place = 1 AND o.user_id <> s.user_id
+       ) THEN 1 ELSE 0 END) AS wins, MAX(value) AS value
+       FROM game_scores s WHERE game = ? AND mode = ? AND at >= ? GROUP BY user_id`,
     )
     .all(game, mode, since) as { userId: string; rounds: number; wins: number; value: number | null }[];
   const bestText = db.prepare('SELECT score FROM game_scores WHERE game = ? AND mode = ? AND user_id = ? AND at >= ? AND value = ? ORDER BY at LIMIT 1');

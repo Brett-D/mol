@@ -21,6 +21,8 @@ export interface PgRanking {
    * (e.g. DNF) still count for rounds played and wins.
    */
   value?: number;
+  /** Finishing place (1 = first). Equal places mean a tie; defaults to the position in the ranking. */
+  place?: number;
 }
 
 /** What the lobby manager gives a game instance. */

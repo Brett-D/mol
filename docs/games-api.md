@@ -143,3 +143,9 @@ An invite card for a chat game is a `game` message:
   and the game sections of `packages/shared/src/{protocol,content}.ts`.
 - A game owns its own folders: `packages/server/src/games/<game>/`, `packages/shared/src/<game>/`,
   `packages/web/src/ui/games/<game>/`, its tests, plus one line in `registry.ts` and one entry in `catalog.ts`.
+
+`usePublicGame` also returns `displaced` and `rejoin()`: a device is in one public lobby at a time, so opening a
+second public game takes over and the older window should show a "play here instead" button (`Displaced` in
+`packages/web/src/ui/games/displaced.tsx`). Set `place` on ranking entries for ties (draws); equal first places
+count as nobody's win.
+

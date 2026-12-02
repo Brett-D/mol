@@ -125,10 +125,10 @@ describe('Bomber Royale module', () => {
     expect(inst.results()).toBeNull();
     ticks(inst, S.END_GRACE + w.cfg.overT);
     expect(inst.results()).toEqual([
-      { id: 'u1', score: 'Winner · 2 KOs', value: 302 },
-      { id: 'u0', score: '2nd · 0 KOs', value: 200 },
-      { id: 'u3', score: '3rd · left', value: 100 },
-      { id: 'u2', score: '4th · 0 KOs', value: 0 },
+      { id: 'u1', score: 'Winner · 2 KOs', value: 302, place: 1 },
+      { id: 'u0', score: '2nd · 0 KOs', value: 200, place: 2 },
+      { id: 'u3', score: '3rd · left', value: 100, place: 3 },
+      { id: 'u2', score: '4th · 0 KOs', value: 0, place: 4 },
     ]);
   });
 
@@ -143,8 +143,8 @@ describe('Bomber Royale module', () => {
     w.bombs.push({ i: at(w, 6, 5), fuse: 1, range: 2, owner: 0 });
     ticks(inst, 1 + S.END_GRACE + w.cfg.overT);
     expect(inst.results()).toEqual([
-      { id: 'u0', score: 'Draw · 1 KO', value: 101 },
-      { id: 'u1', score: 'Draw · 0 KOs', value: 100 },
+      { id: 'u0', score: 'Draw · 1 KO', value: 101, place: 1 },
+      { id: 'u1', score: 'Draw · 0 KOs', value: 100, place: 1 },
     ]);
   });
 

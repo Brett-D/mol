@@ -82,8 +82,18 @@ function listen<T>(map: Map<string, Set<T>>, k: string, cb: T): () => void {
   return () => set!.delete(cb);
 }
 
+/**
+ * The server keeps a player in one lobby at a time, so this device has one active lobby: opening
+ * another game's lobby displaces the older window (which then offers to rejoin) instead of the two
+ * taking turns on every reconnect.
+ */
+const activePg = signal<string | null>(null);
+
 export interface PublicGame {
   lobby: PgLobbyState | null;
+  /** Another window took over this player's lobby; `rejoin` takes it back. */
+  displaced: boolean;
+  rejoin: () => void;
   /** Sends this player's input (the game decides the shape; keep it small, ≤ 60 per second). */
   input: (input: unknown) => void;
   leave: () => void;
@@ -106,21 +116,32 @@ export function usePublicGame(
     const offSnap = listen<SnapListener>(snapListeners, k, (t, s) => h.current.onSnap?.(t, s));
     const offEvent = listen<EventListener>(eventListeners, k, (e) => h.current.onEvent?.(e));
     joined.add(k);
-    const join = () => sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
-    join();
-    // Rejoin after a reconnect (the server drops players whose connection closed).
-    window.addEventListener('mol:reconnected', join);
+    activePg.value = k;
+    sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
+    // Rejoin after a reconnect (the server drops players whose connection closed), unless displaced.
+    const rejoin = () => activePg.value === k && sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
+    window.addEventListener('mol:reconnected', rejoin);
     rerender((n) => n + 1);
     return () => {
       offSnap();
       offEvent();
-      window.removeEventListener('mol:reconnected', join);
+      window.removeEventListener('mol:reconnected', rejoin);
       joined.delete(k);
-      sendWs({ t: 'pg-leave', game, room });
+      if (activePg.value === k) {
+        activePg.value = null;
+        sendWs({ t: 'pg-leave', game, room });
+      }
     };
   }, [game, room]);
+  const k = key(game, room);
+  const displaced = activePg.value !== k;
   return {
-    lobby: lobbies.value.get(key(game, room)) ?? null,
+    lobby: displaced ? null : (lobbies.value.get(k) ?? null),
+    displaced,
+    rejoin: () => {
+      activePg.value = k;
+      sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
+    },
     input: (input) => sendWs({ t: 'pg-in', game, room, input }),
     leave: () => sendWs({ t: 'pg-leave', game, room }),
   };

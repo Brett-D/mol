@@ -3,6 +3,7 @@ import * as S from '@mol/shared/bomber';
 import type { PgLobbyState } from '@mol/shared/protocol';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { usePublicGame } from '../../state/publicGames.ts';
+import { Displaced } from './displaced.tsx';
 import { me, userName, users } from '../../state/store.ts';
 import { closeWin } from '../../state/windows.ts';
 import { BuddyIcon, isPhone, useWin } from '../components/common.tsx';
@@ -447,6 +448,7 @@ export default function BomberRoyale() {
   const fresh = !!cl.f && (!playing || typeof lobby?.seed !== 'number' || cl.f.w.seed === lobby.seed);
   const showWorld = !!cl.f && cl.f.synced && fresh;
   const panel = lobby && (lobby.phase !== 'playing' || !showWorld) && <LobbyPanel lobby={lobby} cl={cl} />;
+  if (pg.displaced) return <Displaced pg={pg} name="Bomber Royale" />;
   return (
     <div class={`bomb-root bomb-royale${phone ? ' bomb-phone' : ''}`}>
       {!lobby ? (

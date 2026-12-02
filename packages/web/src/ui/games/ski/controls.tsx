@@ -37,11 +37,15 @@ export function useSkiKeys(rig: Rig, winId: string, steer: () => boolean, specia
     const onUp = (e: KeyboardEvent) => {
       if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') rig.downHeld = false;
     };
+    // A key released while another app has focus never sends keyup here.
+    const onBlur = () => void (rig.downHeld = false);
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
     };
   }, [rig, winId]);
 }

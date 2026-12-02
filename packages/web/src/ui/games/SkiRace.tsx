@@ -2,6 +2,7 @@ import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { usePublicGame } from '../../state/publicGames.ts';
+import { Displaced } from './displaced.tsx';
 import { me, userName } from '../../state/store.ts';
 import { closeWin } from '../../state/windows.ts';
 import { isPhone, useWin } from '../components/common.tsx';
@@ -631,6 +632,7 @@ function OpenRace() {
   const names = new Map((lobby?.members ?? []).map((m) => [m.id, m.name]));
   const name = (id: string) => names.get(id) || userName(id);
 
+  if (pg.displaced) return <Displaced pg={pg} name="MOL Ski Open" />;
   if (!lobby) return <div class="pad ski-open-wait">Joining MOL Ski Open...</div>;
   const mode = asRaceMode(course?.mode ?? lobby.mode);
   const board = <PublicLeaderboard game="ski-open" mode={lobby.mode} refresh={lobby.round} />;

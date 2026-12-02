@@ -51,6 +51,7 @@ export function royaleResults(w: S.World, ids: string[]): PgRanking[] {
     id: ids[r.i],
     score: `${r.place === 1 ? (draw ? 'Draw' : 'Winner') : ordinal(r.place)} · ${r.left ? 'left' : kos(r.kills)}`,
     value: (ids.length - r.place) * 100 + r.kills,
+    place: r.place,
   }));
 }
 
