@@ -40,7 +40,8 @@ import { closeWin } from '../../../state/windows.ts';
 import { pgSummary, usePublicGame } from '../../../state/publicGames.ts';
 import { useMatch } from '../multi.tsx';
 import { PublicLeaderboard } from '../leaderboard.tsx';
-import { isPhone, WinCtx } from '../../components/common.tsx';
+import { isPhone, ownsKeys, WinCtx } from '../../components/common.tsx';
+import { Displaced } from '../displaced.tsx';
 import { buildArt, FACE_URL, loadFace } from './art.ts';
 import { closeAudio, setSound, unlockAudio } from './audio.ts';
 import { BashClient, type Link, type LinkPhase, LocalServer } from './client.ts';
@@ -188,6 +189,7 @@ function PublicPlay({ room, mode, settings, setSettings, onExit, chat }: { room:
       link.phase({ phase: 'results', until: Date.now() + 8000, rows: (lobby.results ?? []).map((r) => ({ id: names.get(r.id) ?? 'Someone', score: r.score })), winner: '' });
   }, [lobby?.phase, lobby?.round]);
   const label = chat ? 'Chat match (runs on the MOL server)' : 'Public game lobby';
+  if (pg.displaced || pg.error) return <Displaced pg={pg} name="Bachelor Bash" />;
   if (!lobby) return <div class="bash-menu bash-lobby">Joining the {chat ? 'match' : 'public game lobby'}...</div>;
   const cfg = parseModeId(lobby.mode);
   const inRound = lobby.playing.includes(myId);
@@ -653,6 +655,7 @@ const FX_LABEL: Partial<Record<FxKey, [string, string]>> = {
 };
 
 function Game({ session, settings, setSettings, onExit }: { session: Session; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void }) {
+  const win = useContext(WinCtx);
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const canvas3dRef = useRef<HTMLCanvasElement>(null);
@@ -693,6 +696,7 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
     // Watch the frame rate for the first seconds of 3D and step down if the device can't keep up.
     let perf = { frames: 0, since: 0 };
     const input = new Input(wrap);
+    if (win) input.owns = () => ownsKeys(win.id);
     let client: BashClient | null = null;
     const link = session.connect(
       (s) => client?.onSnap(s),

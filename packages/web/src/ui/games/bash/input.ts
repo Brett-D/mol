@@ -43,6 +43,8 @@ export class Input {
   gyro = false;
   sensitivity = 1;
   onKey?: (key: string, down: boolean) => void;
+  /** Whether this game window has the keyboard (another MOL window may be in front). */
+  owns: () => boolean = () => true;
   private off: (() => void)[] = [];
 
   constructor(private el: HTMLElement) {
@@ -50,6 +52,7 @@ export class Input {
       // Typing in a chat (or any field) is never game input.
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+      if (!this.owns()) return;
       const k = e.code;
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
       if (!this.keys.has(k)) this.onKey?.(k, true);
