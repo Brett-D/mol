@@ -55,10 +55,10 @@ describe('runColors', () => {
   it('keeps a chosen highlight and makes text readable on it', () => {
     // Dark blue on a light highlight is already fine.
     expect(runColors({ color: '#000080', bg: '#ffff00' }, undefined, 'dark')).toEqual({ color: '#000080', backgroundColor: '#ffff00' });
-    // Plain text (light in dark mode) on a light highlight or message background gets darkened.
+    // Plain text (light in dark mode) on a light highlight or message background shows black, as in light mode.
     const run = runColors({ bg: '#ffff00' }, undefined, 'dark');
     expect(run.backgroundColor).toBe('#ffff00');
-    expect(contrastRatio(run.color!, '#ffff00')!).toBeGreaterThanOrEqual(4.5);
+    expect(run.color).toBe('#000000');
     const msg = runColors({}, '#ffffff', 'dark');
     expect(contrastRatio(msg.color!, '#ffffff')!).toBeGreaterThanOrEqual(4.5);
   });

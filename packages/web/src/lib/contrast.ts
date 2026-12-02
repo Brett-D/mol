@@ -114,7 +114,9 @@ export function runColors(run: { color?: string; bg?: string }, msgBg: string | 
   }
   const bgSet = parseHex(run.bg) ? run.bg : parseHex(msgBg) ? msgBg : undefined;
   // Text with no colour of its own uses the theme's light text, which needs fixing on a light highlight.
-  const fg = run.color ?? (bgSet ? DARK_TEXT : undefined);
+  // (black on a light highlight, like light mode shows it).
+  const plain = bgSet && (contrastRatio('#000000', bgSet) ?? 0) > (contrastRatio(DARK_TEXT, bgSet) ?? 0) ? '#000000' : DARK_TEXT;
+  const fg = run.color ?? (bgSet ? plain : undefined);
   if (fg) out.color = readableOn(fg, bgSet ?? DARK_TEXT_BG);
   return out;
 }

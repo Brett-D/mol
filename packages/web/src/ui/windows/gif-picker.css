@@ -10,22 +10,23 @@
 .gp-tabs {
   display: flex;
   gap: 2px;
-  border-bottom: 1px solid #919b9c;
+  border-bottom: 1px solid var(--tab-border, #919b9c);
   overflow-x: auto;
   flex: none;
 }
 .gp-tab {
-  border: 1px solid #919b9c;
+  border: 1px solid var(--tab-border, #919b9c);
   border-bottom: none;
   border-radius: 3px 3px 0 0;
-  background: linear-gradient(#fff, #ecebe5);
+  background: var(--btn-bg, linear-gradient(#fff, #ecebe5));
+  color: var(--text, #000);
   padding: 2px 8px;
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
 }
 .gp-tab.on {
-  background: #fcfcfe;
+  background: var(--panel-bg, #fcfcfe);
   border-top: 2px solid #ffc83c;
   font-weight: bold;
 }
@@ -41,8 +42,8 @@
   gap: 4px;
 }
 .gp-grid button {
-  border: 1px solid #aca899;
-  background: #fff;
+  border: 1px solid var(--border, #aca899);
+  background: var(--icon-frame, #fff);
   padding: 2px;
   aspect-ratio: 1;
   cursor: pointer;
@@ -114,7 +115,8 @@
 .ib-chip {
   border: 1px solid #7f9db9;
   border-radius: 10px;
-  background: #fff;
+  background: var(--window-bg, #fff);
+  color: var(--text, #000);
   padding: 1px 8px;
   font: inherit;
   font-size: 11px;
