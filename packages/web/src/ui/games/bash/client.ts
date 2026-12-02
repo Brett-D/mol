@@ -55,7 +55,10 @@ export class LocalServer implements Link {
 
   start(): void {
     let results: LinkPhase | null = null;
-    this.timer = setInterval(() => {
+    // Catch-up scheduling: some timers (Windows, background tabs) fire late, so run however many
+    // ticks the clock says are due instead of trusting the interval.
+    let next = performance.now();
+    const step = () => {
       if (results && results.phase === 'results') {
         if (Date.now() < results.until) return;
         results = null;
@@ -75,7 +78,15 @@ export class LocalServer implements Link {
         };
         this.onPhase(results);
       }
-    }, TICK_DT * 1000);
+    };
+    this.timer = setInterval(() => {
+      const now = performance.now();
+      if (now - next > 1000) next = now;
+      for (let n = 0; now >= next && n < 5; n++) {
+        step();
+        next += TICK_DT * 1000;
+      }
+    }, 10);
   }
 
   send(msg: ClientMsg): void {

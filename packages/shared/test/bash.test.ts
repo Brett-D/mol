@@ -80,7 +80,8 @@ describe('modes', () => {
       expect(id.length).toBeLessThanOrEqual(32);
       expect(modeId(parseModeId(id))).toBe(id);
     }
-    expect(parseModeId('nonsense.x.999.-4')).toMatchObject({ mode: 'ffa', map: 'suite', timeLimit: 10, fragLimit: 25 });
+    expect(parseModeId('nonsense.x.999.-4')).toMatchObject({ mode: 'ffa', map: 'suite', timeLimit: 10, fragLimit: 25, powerups: true });
+    expect(parseModeId('teams.rooftop.5.50.np')).toMatchObject({ mode: 'teams', map: 'rooftop', timeLimit: 5, fragLimit: 50, powerups: false });
   });
 });
 

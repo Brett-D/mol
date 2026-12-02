@@ -36,7 +36,11 @@ let peakHeap = 0;
 let maxMobs = 0;
 
 await new Promise((resolve) => {
+  // Catch-up scheduling (timers on Windows fire late), like the lobby's tick loop should.
+  let next = performance.now();
   const timer = setInterval(() => {
+    if (performance.now() < next) return;
+    next += 1000 / TICK_HZ;
     // Client side (not timed): each bot decides what to do and sends its commands.
     const inbox = [];
     for (const id of ids) {
@@ -64,7 +68,7 @@ await new Promise((resolve) => {
       clearInterval(timer);
       resolve();
     }
-  }, 1000 / TICK_HZ);
+  }, 5);
 });
 
 const elapsed = (performance.now() - t0) / 1000;

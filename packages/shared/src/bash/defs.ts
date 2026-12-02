@@ -61,30 +61,31 @@ export const FRAG_LIMITS = [10, 25, 50, 0];
 
 /**
  * The public-games framework only passes a mode id, so a match's settings travel as a composite id:
- * `ffa.suite.10.25`, `teams.rooftop.15.0`, `survival.suite.hard` (+ `.np` = no power-ups, `.ns` = no showroom).
+ * `ffa.suite.10.25`, `teams.rooftop.15.0`, `survival.suite.hard`, and `.np` on the end for no power-ups
+ * (deathmatch and teams). Showroom performers are a server setting instead.
  */
-export function modeId(c: Pick<MatchConfig, 'mode' | 'map' | 'timeLimit' | 'fragLimit' | 'difficulty'>): string {
-  return c.mode === 'survival' ? `survival.${c.map}.${c.difficulty}` : `${c.mode}.${c.map}.${c.timeLimit}.${c.fragLimit}`;
+export function modeId(c: Pick<MatchConfig, 'mode' | 'map' | 'timeLimit' | 'fragLimit' | 'difficulty'> & { powerups?: boolean }): string {
+  if (c.mode === 'survival') return `survival.${c.map}.${c.difficulty}`;
+  return `${c.mode}.${c.map}.${c.timeLimit}.${c.fragLimit}${c.powerups === false ? '.np' : ''}`;
 }
 
 export function allModeIds(): string[] {
   const out: string[] = [modeId(DEFAULT_CONFIG)];
+  const add = (id: string) => !out.includes(id) && out.push(id);
   for (const mode of ['ffa', 'teams'] as const)
     for (const map of ['suite', 'rooftop'] as const)
-      for (const timeLimit of TIME_LIMITS) for (const fragLimit of FRAG_LIMITS) {
-          const id = modeId({ mode, map, timeLimit, fragLimit, difficulty: 'normal' });
-          if (!out.includes(id)) out.push(id);
-        }
-  for (const map of ['suite', 'rooftop'] as const) for (const difficulty of ['easy', 'normal', 'hard'] as const) out.push(modeId({ mode: 'survival', map, timeLimit: 0, fragLimit: 0, difficulty }));
+      for (const timeLimit of TIME_LIMITS)
+        for (const fragLimit of FRAG_LIMITS)
+          for (const powerups of [true, false]) add(modeId({ mode, map, timeLimit, fragLimit, difficulty: 'normal', powerups }));
+  for (const map of ['suite', 'rooftop'] as const) for (const difficulty of ['easy', 'normal', 'hard'] as const) add(modeId({ mode: 'survival', map, timeLimit: 0, fragLimit: 0, difficulty }));
   return out;
 }
 
 export function parseModeId(id: string | undefined): MatchConfig {
-  const [mode, map, a, b] = (id ?? '').split('.');
+  const [mode, map, a, b, flag] = (id ?? '').split('.');
   if (mode === 'survival') return cleanConfig({ mode, map: map as MapId, difficulty: a as Difficulty });
-  return cleanConfig({ mode: mode as Mode, map: map as MapId, timeLimit: Number(a), fragLimit: Number(b) });
+  return cleanConfig({ mode: mode as Mode, map: map as MapId, timeLimit: Number(a), fragLimit: Number(b), powerups: flag !== 'np' });
 }
-
 /** Sanitises an untrusted match config. */
 export function cleanConfig(raw: Partial<MatchConfig> | undefined): MatchConfig {
   const c = { ...DEFAULT_CONFIG, ...(raw ?? {}) };
