@@ -272,6 +272,14 @@ test('encrypted files and pictures arrive intact', async () => {
   const png = fs.readFileSync(path.resolve('packages/web/public/buddyicons/frog.gif'));
   await maxIm.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'frog.gif', mimeType: 'image/gif', buffer: png });
   await expect(bobIm.locator('.file-card', { hasText: 'frog.gif' }).locator('img.thumb')).toBeVisible({ timeout: 30_000 });
+
+  // Clicking a picture opens MOL's picture viewer with the decrypted image (no pop-up tab).
+  await bobIm.locator('.file-card', { hasText: 'frog.gif' }).locator('img.thumb').click();
+  const viewer = win(bob, 'picture');
+  await expect(viewer.locator('.pic-stage img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 });
+  await viewer.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(viewer.locator('.pic-stage img')).toHaveCSS('transform', /matrix\(1\.5/);
+  await viewer.getByLabel('Close').click();
 });
 
 test('away messages send one auto-response', async () => {
@@ -534,6 +542,17 @@ test('MOL Messenger mode is touch friendly and can switch back', async ({}, test
   await expect((await imWindow(max)).locator('.transcript')).toContainText('sent from my phone');
 
   await expect(page.locator('.transcript .msg-icon').first()).toHaveCSS('width', '40px');
+  // Tapping a picture opens it full screen.
+  await page.locator('.file-card', { hasText: 'frog.gif' }).locator('img.thumb').tap();
+  const stage = page.locator('[data-viewer] .pic-stage');
+  await expect(stage.locator('img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 });
+  const sb = (await stage.boundingBox())!;
+  expect(sb.width).toBeGreaterThanOrEqual(380);
+  expect(sb.height).toBeGreaterThan(780 * 0.6);
+  const ib = (await stage.locator('img').boundingBox())!;
+  expect(ib.width).toBeGreaterThan(300);
+  await page.getByRole('button', { name: 'Close picture' }).tap();
+  await expect(page.locator('[data-viewer]')).toHaveCount(0);
   await expect(page.locator('.ph-bar .title img')).toHaveCSS('width', '48px');
   await page.screenshot({ path: testInfo.outputPath('phone-im.png') });
   await testInfo.attach('phone-im', { path: testInfo.outputPath('phone-im.png'), contentType: 'image/png' });
@@ -611,7 +630,27 @@ test('chats, lists and screens scroll on Android and iPhone', async () => {
     await page.locator('[data-buddy="Max Admin"]').click();
     await expect(page.locator('.transcript')).toContainText('scroll line 30');
     await checkScrolls('IM', '.ph-screen .transcript');
-    await page.getByRole('button', { name: 'Back' }).click();
+
+    // Opening the keyboard: the visible area shrinks; the header, newest message and message box stay on screen.
+    const box = page.getByRole('textbox', { name: 'Message' });
+    await box.click();
+    await page.setViewportSize({ width: device.viewport.width, height: 260 });
+    await page.waitForTimeout(400);
+    const vis = await page.evaluate(() => {
+      const r = (sel: string) => (document.querySelector(sel) as HTMLElement).getBoundingClientRect();
+      const tr = [...document.querySelectorAll('.transcript')].at(-1) as HTMLElement;
+      const last = [...tr.querySelectorAll('.line')].at(-1)!.getBoundingClientRect();
+      return { h: innerHeight, bar: r('.ph-bar').top, compose: r('.compose').bottom, tr: tr.clientHeight, last: last.bottom, trBottom: tr.getBoundingClientRect().bottom };
+    });
+    console.log(`KEYBOARD ${name}`, JSON.stringify(vis));
+    expect(vis.bar, `${name}: header on screen with the keyboard open`).toBeGreaterThanOrEqual(0);
+    expect(vis.compose, `${name}: message box on screen`).toBeLessThanOrEqual(vis.h + 1);
+    expect(vis.tr, `${name}: room left for the chat`).toBeGreaterThanOrEqual(60);
+    expect(vis.last, `${name}: newest message visible`).toBeLessThanOrEqual(vis.trBottom + 2);
+    await box.pressSequentially('typing with the keyboard up');
+    await expect(box).toBeInViewport();
+    await box.fill('');
+    await page.setViewportSize({ width: device.viewport.width, height: 400 });    await page.getByRole('button', { name: 'Back' }).click();
     await page.getByRole('button', { name: /Chats/ }).click();
     await checkScrolls('chat list', '.ph-screen .ph-chats', true);
     await page.locator('[data-conv="Friday Night"]').click();

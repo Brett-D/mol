@@ -28,7 +28,8 @@ export type WinKind =
   | 'roomlink'
   | 'display'
   | 'uploads'
-  | 'notify';
+  | 'notify'
+  | 'picture';
 
 export interface Win {
   id: string;
@@ -74,6 +75,7 @@ const SIZES: Partial<Record<WinKind, [number, number]>> = {
   display: [420, 540],
   uploads: [480, 460],
   notify: [420, 420],
+  picture: [680, 540],
 };
 
 export const wins = signal<Win[]>([]);

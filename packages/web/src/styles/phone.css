@@ -3,6 +3,8 @@
   --tab-h: 58px;
   position: fixed;
   inset: 0;
+  top: var(--vvt, 0px);
+  bottom: auto;
   display: flex;
   flex-direction: column;
   height: var(--vvh, 100dvh);
@@ -241,7 +243,8 @@
 }
 .phone .im-bottom {
   height: auto;
-  max-height: 40dvh;
+  /* Measured against the visible area, which shrinks when the keyboard opens. */
+  max-height: calc(var(--vvh, 100dvh) * 0.35);
   border-top: 1px solid #aca899;
   background: var(--xp-face);
   padding: 6px;
@@ -255,7 +258,7 @@
 .phone .editor {
   font-size: 16px;
   min-height: 44px;
-  max-height: 30dvh;
+  max-height: calc(var(--vvh, 100dvh) * 0.22);
   padding: 10px;
 }
 .phone .fbtn {
@@ -559,4 +562,29 @@
 .phone .im,
 .phone .room {
   min-height: 0;
+}
+html.phone-mode,
+html.phone-mode body {
+  overscroll-behavior: none;
+}
+/* With the keyboard open there's no room for the tab bar; the chat and message box get the space. */
+html.kb-open .phone .ph-tabs {
+  display: none;
+}
+
+/* Picture viewer fills the phone screen on black. */
+.phone [data-win=picture] {
+  background: #000;
+}
+.phone .pic-viewer {
+  background: #000;
+}
+.phone .pic-top {
+  background: rgba(20, 20, 20, 0.92);
+  color: #fff;
+  border-bottom: 0;
+  padding-left: max(6px, env(safe-area-inset-left));
+}
+.phone .pic-top .muted {
+  color: #bbb;
 }

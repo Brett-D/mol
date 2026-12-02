@@ -130,10 +130,34 @@ export function PhoneShell() {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const set = () => document.documentElement.style.setProperty('--vvh', `${vv.height}px`);
+    // Follow the visible area: when the keyboard opens, phones shrink it and (iOS especially) also scroll
+    // the page under it. Pin the app to what's actually visible so the chat and the message box stay on screen.
+    const root = document.documentElement;
+    let fullH = vv.height;
+    const set = () => {
+      fullH = Math.max(fullH, vv.height);
+      const el = document.activeElement as HTMLElement | null;
+      const typing = !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+      root.classList.toggle('kb-open', typing && vv.height < fullH - 120);
+      root.style.setProperty('--vvh', `${vv.height}px`);
+      root.style.setProperty('--vvt', `${Math.max(0, vv.offsetTop)}px`);
+    };
     set();
     vv.addEventListener('resize', set);
-    return () => vv.removeEventListener('resize', set);
+    vv.addEventListener('scroll', set);
+    // The page itself never needs to scroll; undo any scroll the browser does to show the focused field.
+    const unscroll = () => setTimeout(() => (window.scrollY || window.scrollX) && window.scrollTo(0, 0), 50);
+    window.addEventListener('focusin', unscroll);
+    window.addEventListener('focusout', set);
+    root.classList.add('phone-mode');
+    return () => {
+      vv.removeEventListener('resize', set);
+      vv.removeEventListener('scroll', set);
+      window.removeEventListener('focusin', unscroll);
+      window.removeEventListener('focusout', set);
+      root.classList.remove('kb-open');
+      root.classList.remove('phone-mode');
+    };
   }, []);
 
   // Screens stacked over the tabs: every open window except the Buddy List (which is a tab).

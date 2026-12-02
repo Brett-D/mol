@@ -20,6 +20,7 @@ import {
 import { DisplayProperties } from './windows/Display.tsx';
 import { MyUploads } from './windows/Uploads.tsx';
 import { NotifyHelper } from './windows/Notify.tsx';
+import { PictureViewer } from './windows/Picture.tsx';
 import { About, Chats, MyComputer, ReadMe, RecycleBin } from './windows/Flavor.tsx';
 import { RoomLinkWindow } from './windows/RoomLink.tsx';
 import { SignOn } from './windows/SignOn.tsx';
@@ -83,6 +84,7 @@ export const REGISTRY: Record<WinKind, WinDef> = {
   roomlink: { component: RoomLinkWindow, title: () => 'Chat Room Invite Link', phoneTitle: () => 'Invite link', icon: () => ui('link') },
   display: { component: DisplayProperties, title: () => 'Display Properties', phoneTitle: () => 'Wallpaper', icon: () => ui('image'), ...fixed },
   notify: { component: () => <div class="pad scroll" style={{ height: '100%' }}><NotifyHelper /></div>, title: () => 'Install MOL & Notifications', phoneTitle: () => 'Notifications', icon: () => APP_ICON },
+  picture: { component: PictureViewer, title: () => 'MOL Picture Viewer', phoneTitle: () => 'Picture', icon: () => ui('image') },
   uploads: { component: MyUploads, title: () => 'My Uploads', icon: () => ui('image') },
   about: { component: About, title: () => 'About MOL', icon: () => APP_ICON, ...fixed, minimizable: false },
 };

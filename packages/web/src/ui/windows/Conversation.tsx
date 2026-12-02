@@ -5,7 +5,7 @@ import { isEmptyRich, SMILEYS } from '@mol/shared/rich';
 import { meterColor, meterLevel, METER_BARS, refill, sendCost, waitMs } from '@mol/shared/rate';
 import { errorText } from '../../lib/api.ts';
 import { domToRich, runCss } from '../../lib/editor.ts';
-import { downloadToBlob, formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
+import { formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
 import { isImage, prepareImage } from '../../lib/images.ts';
 import { type LibraryItem, libraryUrl, libraryVersion, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
 import {
@@ -110,11 +110,9 @@ function SendButton({ disabled }: { disabled?: boolean }) {
 }
 // ---------------------------------------------------------------- transcript
 
-function FileCard({ file }: { file: FileRef }) {
+function FileCard({ file, convId, msgId }: { file: FileRef; convId: string; msgId: string }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
-  const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
   const isPic = file.mime.startsWith('image/');
   const run = async (fn: () => Promise<void>) => {
     setError('');
@@ -127,21 +125,16 @@ function FileCard({ file }: { file: FileRef }) {
       setProgress(null);
     }
   };
-  const view = () =>
-    run(async () => {
-      const blob = await downloadToBlob(file, (d, t) => setProgress(t ? d / t : 0));
-      const url = URL.createObjectURL(blob);
-      setPreview(url);
-      window.open(url, '_blank', 'noopener');
-    });
+  // Pictures open in MOL's own viewer (full screen on phones), decrypted on this device only.
+  const view = () => openWin('picture', { convId, msgId }, { key: 'picture' });
   return (
     <span class="file-card">
       {file.thumb && (
         <img
           class="thumb"
-          src={preview ?? `data:image/jpeg;base64,${file.thumb}`}
+          src={`data:image/jpeg;base64,${file.thumb}`}
           alt={file.name}
-          onClick={() => void view()}
+          onClick={() => view()}
           title="Open full picture"
         />
       )}
@@ -151,7 +144,7 @@ function FileCard({ file }: { file: FileRef }) {
       </span>
       <span class="row">
         {isPic && (
-          <button class="btn" style={{ minWidth: 0 }} disabled={progress !== null} onClick={() => void view()}>
+          <button class="btn" style={{ minWidth: 0 }} onClick={() => view()}>
             Open
           </button>
         )}
@@ -196,7 +189,7 @@ function Line({ m, room }: { m: ChatMsg; room: boolean }) {
       ) : m.content?.type === 'file' ? (
         <>
           {m.content.rich && <RichView rich={m.content.rich} />}
-          <FileCard file={m.content.file} />
+          <FileCard file={m.content.file} convId={m.convId} msgId={m.id} />
         </>
       ) : null}
       {m.failed && <div class="failed">⚠ {m.failed}</div>}
@@ -215,6 +208,31 @@ function Transcript({ convId, room }: { convId: string; room: boolean }) {
     const el = ref.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [msgs.length, msgs[msgs.length - 1]?.id, msgs[msgs.length - 1]?.pending]);
+
+  // When the keyboard opens the transcript gets shorter; keep the newest message in view.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const keep = () => {
+      const el = ref.current;
+      if (el && stick.current) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+    };
+    // On a phone, tapping the message box jumps to the newest message (and keeps it there as the keyboard opens).
+    const onFocus = (e: FocusEvent) => {
+      const el = ref.current;
+      const t = e.target as HTMLElement;
+      if (!el || !isPhone() || !t.closest?.('.compose')) return;
+      if (el.parentElement?.closest('.im, .room') !== t.closest('.im, .room')) return;
+      stick.current = true;
+      requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+    };
+    vv.addEventListener('resize', keep);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      vv.removeEventListener('resize', keep);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, []);
 
   const onScroll = async () => {
     const el = ref.current!;
