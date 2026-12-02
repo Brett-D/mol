@@ -617,6 +617,52 @@ describe('shared desktop wallpaper', () => {
   });
 });
 
+describe('server default sounds', () => {
+  const wav = (tag: string) => Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVEfmt '), Buffer.from(tag.padEnd(64, '.'))]);
+
+  it('lets only the admin set defaults, served to everyone with versioned URLs', async () => {
+    expect((await bob.req('PUT', '/api/admin/sounds/door-open?name=Creak', undefined, wav('creak'))).status).toBe(403);
+    expect((await admin.req('PUT', '/api/admin/sounds/not-a-slot', undefined, wav('x'))).status).toBe(404);
+    expect((await admin.req('PUT', '/api/admin/sounds/door-open', undefined, Buffer.from('GIF89a-not-a-sound'))).status).toBe(415);
+    const bws = await connect(bob);
+    const got: any[] = [];
+    bws.on('message', (d) => got.push(JSON.parse(String(d))));
+    const r = await admin.req('PUT', '/api/admin/sounds/door-open?name=Creak', undefined, wav('creak'));
+    expect(r.body['door-open']).toEqual({ name: 'Creak', version: 1 });
+    await waitFor(() => got.some((m) => m.t === 'sound-defaults' && m.defaults['door-open']?.version === 1));
+    bws.close();
+
+    expect((await new Client('anon').req('GET', '/api/sounds/defaults')).body['door-open'].name).toBe('Creak');
+    const file = await built.app.inject({ method: 'GET', url: '/api/sounds/defaults/door-open?v=1' });
+    expect(file.statusCode).toBe(200);
+    expect(file.rawPayload.includes(Buffer.from('creak'))).toBe(true);
+    expect(file.headers['cache-control']).toContain('immutable');
+
+    const v2 = await admin.req('PUT', '/api/admin/sounds/door-open?name=Squeak', undefined, wav('squeak'));
+    expect(v2.body['door-open'].version).toBe(2);
+    const stale = await built.app.inject({ method: 'GET', url: '/api/sounds/defaults/door-open?v=1' });
+    expect(stale.headers['cache-control']).toBe('no-cache');
+    expect(stale.rawPayload.includes(Buffer.from('squeak'))).toBe(true);
+
+    expect((await admin.req('DELETE', '/api/admin/sounds/door-open')).body['door-open']).toBeUndefined();
+    expect((await built.app.inject({ method: 'GET', url: '/api/sounds/defaults/door-open' })).statusCode).toBe(404);
+  });
+
+  it('pins a library sound as a server-owned copy that survives the owner deleting it', async () => {
+    const mine = await bob.req('POST', '/api/library?kind=sound&name=Private%20Ding&shared=0', undefined, wav('private'));
+    expect((await admin.req('PUT', '/api/admin/sounds/im-receive', { libraryId: mine.body.id })).status).toBe(404);
+    const item = await bob.req('POST', '/api/library?kind=sound&name=Bloop', undefined, wav('bloop'));
+    const r = await admin.req('PUT', '/api/admin/sounds/im-receive', { libraryId: item.body.id });
+    expect(r.body['im-receive']).toEqual({ name: 'Bloop', version: 1 });
+    expect((await bob.req('PUT', '/api/library/visibility', { ids: [item.body.id], shared: false })).status).toBe(200);
+    expect((await bob.req('DELETE', `/api/library/${item.body.id}`)).status).toBe(200);
+    const file = await built.app.inject({ method: 'GET', url: '/api/sounds/defaults/im-receive?v=1' });
+    expect(file.statusCode).toBe(200);
+    expect(file.rawPayload.includes(Buffer.from('bloop'))).toBe(true);
+    await admin.req('DELETE', '/api/admin/sounds/im-receive');
+  });
+});
+
 describe('files, admin and storage', () => {
   it('stores encrypted file blocks for members only', async () => {
     const im: Conversation = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;

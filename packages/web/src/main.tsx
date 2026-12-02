@@ -7,12 +7,12 @@ import { autoLogin, capturePendingJoin, pendingJoin, resume } from './state/sess
 import { flushVault } from './state/vault.ts';
 import { openWin } from './state/windows.ts';
 import { vault } from './state/store.ts';
-import { loadSoundIndex, setSoundChoices } from './lib/sounds.ts';
+import { loadServerSounds, loadSoundIndex, setSoundChoices } from './lib/sounds.ts';
 import { App } from './ui/App.tsx';
 
 async function boot() {
   const root = document.getElementById('app')!;
-  await Promise.all([cryptoReady(), loadSoundIndex()]);
+  await Promise.all([cryptoReady(), loadSoundIndex(), loadServerSounds()]);
   effect(() => setSoundChoices(vault.value.prefs.soundChoice));
   capturePendingJoin();
   const q = new URLSearchParams(location.search);

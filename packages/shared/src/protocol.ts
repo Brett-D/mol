@@ -229,6 +229,36 @@ export interface RoomLink {
   expiresAt: number;
 }
 
+/** Every sound event (slot). The web client adds labels; the server uses this to validate admin defaults. */
+export const SOUND_SLOT_IDS = [
+  'door-open',
+  'door-close',
+  'im-receive',
+  'im-send',
+  'newmail',
+  'chat-in',
+  'invite',
+  'file',
+  'warn',
+  'drop',
+  'moo',
+  'cash',
+  'voice-start',
+  'voice-end',
+  'voice-stop',
+  'welcome',
+  'goodbye',
+  'gotmail',
+] as const;
+export type SoundSlotId = (typeof SOUND_SLOT_IDS)[number];
+
+/** The admin's default for one slot. Its file lives at /api/sounds/defaults/<slot>?v=<version>. */
+export interface ServerSound {
+  name: string;
+  version: number;
+}
+export type ServerSounds = Partial<Record<SoundSlotId, ServerSound>>;
+
 export const WALLPAPER_BUILTINS = ['hills', 'dunes', 'night', 'ocean', 'autumn', 'mol'] as const;
 export const WallpaperPositions = ['center', 'tile', 'stretch', 'fill'] as const;
 export const WallpaperBody = z.object({
@@ -286,6 +316,7 @@ export type ServerWsMsg =
   | { t: 'conv-gone'; convId: string }
   | { t: 'invite'; invite: RoomInvite }
   | { t: 'join-request'; convId: string }
+  | { t: 'sound-defaults'; defaults: ServerSounds }
   | { t: 'library'; id: string; kind: 'icon' | 'picture' | 'sound'; ownerId: string; shared: boolean; gone?: boolean }
   | { t: 'wallpaper'; state: WallpaperState; by: string | null; action: WallpaperEntry['action'] | 'voted' | 'settings' }
   | { t: 'warned'; level: number; by: string | null }

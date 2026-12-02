@@ -14,6 +14,7 @@ import { adminSetupCode, authRoutes, hasAdmin } from './routes/auth.ts';
 import { convRoutes } from './routes/convs.ts';
 import { libraryRoutes } from './routes/library.ts';
 import { wallpaperRoutes } from './routes/wallpaper.ts';
+import { soundRoutes } from './routes/sounds.ts';
 import { socialRoutes } from './routes/social.ts';
 import type { Ctx } from './session.ts';
 import { HttpError, newToken } from './util.ts';
@@ -126,6 +127,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   adminRoutes(app, ctx);
   libraryRoutes(app, ctx);
   wallpaperRoutes(app, ctx);
+  soundRoutes(app, ctx);
   wsRoutes(app, ctx);
 
   if (fs.existsSync(path.join(cfg.webDist, 'index.html'))) {

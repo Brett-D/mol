@@ -5,7 +5,7 @@ import type { PublicUser } from '@mol/shared/protocol';
 import { plainToRich, type Rich, richToPlain } from '@mol/shared/rich';
 import { api, del, errorText, get, put } from '../../lib/api.ts';
 import { domToRich } from '../../lib/editor.ts';
-import { hasBuiltIn, playSrc, recordVoice, SOUND_SLOTS, type SoundName, soundSrc } from '../../lib/sounds.ts';
+import { hasBuiltIn, playSrc, recordVoice, serverSounds, SOUND_SLOTS, type SoundName, soundSrc } from '../../lib/sounds.ts';
 import {
   deleteLibraryItem,
   type LibraryItem,
@@ -350,7 +350,9 @@ function SoundsTab() {
               {label}
             </label>
             <select class="input" style={{ width: '150px' }} aria-label={`Sound for ${label}`} value={choice} onChange={(e) => choose(id, (e.target as HTMLSelectElement).value || undefined)}>
-              <option value="">{hasBuiltIn(id) ? 'MOL default' : '(none)'}</option>
+              <option value="">
+                {serverSounds.value[id] ? `Server default (${serverSounds.value[id]!.name})` : hasBuiltIn(id) ? 'MOL default' : '(none)'}
+              </option>
               {lib.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -361,6 +363,11 @@ function SoundsTab() {
             <button class="btn" style={{ minWidth: 0 }} disabled={!src} aria-label={`Test ${label}`} onClick={() => playSrc(src)}>
               ▶ Test
             </button>
+            {choice && (serverSounds.value[id] || hasBuiltIn(id)) && (
+              <button class="btn" style={{ minWidth: 0 }} title="Drop your own sound for this event" onClick={() => choose(id, undefined)}>
+                Use {serverSounds.value[id] ? 'server' : 'MOL'} default
+              </button>
+            )}
             <button
               class="btn"
               style={{ minWidth: 0 }}

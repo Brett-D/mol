@@ -36,6 +36,7 @@ import {
 import { connected, conversations, getIdentity, idleSince, me, resetState, setIdentity, showBalloon, signOnStage } from './store.ts';
 import { flushVault, loadVault, resetVaultState, VaultLockedError } from './vault.ts';
 import { loadWallpaper } from './wallpaper.ts';
+import { loadServerSounds } from '../lib/sounds.ts';
 import { closeAll, openWin } from './windows.ts';
 
 let socket: Socket | null = null;
@@ -242,6 +243,7 @@ function connect(): void {
       void processJoinRequests();
       void refreshUsers().catch(() => undefined);
       void loadWallpaper().catch(() => undefined);
+      void loadServerSounds();
       void refreshConversations()
         .then(() => syncMissed())
         .catch(() => undefined);

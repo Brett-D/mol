@@ -25,7 +25,7 @@ import type {
 import { expandAwayVars, type Rich, richToPlain } from '@mol/shared/rich';
 import { api, ApiError, del, get, post, put } from '../lib/api.ts';
 import { libraryVersion } from '../lib/library.ts';
-import { forgetLibrarySound, playSound, type SoundName } from '../lib/sounds.ts';
+import { forgetLibrarySound, playSound, serverSounds, type SoundName } from '../lib/sounds.ts';
 import type { Socket } from '../lib/socket.ts';
 import {
   blocks,
@@ -532,6 +532,9 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
       break;
     case 'wallpaper':
       handleWallpaperMsg(msg);
+      break;
+    case 'sound-defaults':
+      serverSounds.value = msg.defaults;
       break;
     case 'library':
       libraryVersion.value++;

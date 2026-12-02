@@ -1,22 +1,7 @@
-export type SoundName =
-  | 'door-open'
-  | 'door-close'
-  | 'im-receive'
-  | 'im-send'
-  | 'newmail'
-  | 'chat-in'
-  | 'invite'
-  | 'file'
-  | 'warn'
-  | 'drop'
-  | 'moo'
-  | 'cash'
-  | 'voice-start'
-  | 'voice-end'
-  | 'voice-stop'
-  | 'welcome'
-  | 'goodbye'
-  | 'gotmail';
+import { signal } from '@preact/signals';
+import type { ServerSounds, SoundSlotId } from '@mol/shared/protocol';
+
+export type SoundName = SoundSlotId;
 
 export interface SoundSlot {
   id: SoundName;
@@ -73,17 +58,52 @@ export function setSoundChoices(c: Partial<Record<SoundName, string>> | undefine
   choices = c ?? {};
 }
 
+export const builtInSrc = (name: SoundName): string | null => (builtIn.has(name) ? `/sounds/${name}.${ext}` : null);
+
 export function hasBuiltIn(name: SoundName): boolean {
   return builtIn.has(name);
 }
 
-export function soundSrc(name: SoundName, choice = choices[name]): string | null {
-  if (choice) return `/api/library/${choice}/data`;
-  return builtIn.has(name) ? `/sounds/${name}.${ext}` : null;
+/** The admin's server defaults (they replace the built-in sound unless you picked your own). */
+export const serverSounds = signal<ServerSounds>({});
+
+export async function loadServerSounds(): Promise<void> {
+  try {
+    const r = await fetch('/api/sounds/defaults');
+    if (r.ok) serverSounds.value = (await r.json()) as ServerSounds;
+  } catch {
+    /* keep what we have */
+  }
 }
 
-/** Plays a sound; if it can't be loaded (e.g. a library sound that was made private), plays `fallback` instead. */
-export function playSrc(src: string | null, fallback?: string | null): void {
+export const serverSoundUrl = (slot: SoundName, version: number) => `/api/sounds/defaults/${slot}?v=${version}`;
+
+/**
+ * Where a slot's sound comes from, best first: your own choice, then the admin's server default,
+ * then MOL's built-in sound. Later entries are fallbacks if an earlier one can't be played.
+ */
+export function resolveSoundSrcs(
+  slot: SoundName,
+  opts: { choice?: string; defaults: ServerSounds; builtIn: Set<string>; ext: string },
+): string[] {
+  const out: string[] = [];
+  if (opts.choice) out.push(`/api/library/${opts.choice}/data`);
+  const d = opts.defaults[slot];
+  if (d) out.push(serverSoundUrl(slot, d.version));
+  if (opts.builtIn.has(slot)) out.push(`/sounds/${slot}.${opts.ext}`);
+  return out;
+}
+
+const chain = (name: SoundName, choice: string | undefined) =>
+  resolveSoundSrcs(name, { choice, defaults: serverSounds.value, builtIn, ext });
+
+/** The sound that plays for a slot ('' = ignore your own choice, i.e. the server or built-in default). */
+export function soundSrc(name: SoundName, choice = choices[name]): string | null {
+  return chain(name, choice)[0] ?? null;
+}
+
+/** Plays a sound; if it can't be loaded (e.g. a library sound that was made private), tries the fallbacks in order. */
+export function playSrc(src: string | null, fallback?: string | null | string[]): void {
   if (!src) return;
   let a = cache.get(src);
   if (!a) {
@@ -95,7 +115,8 @@ export function playSrc(src: string | null, fallback?: string | null): void {
   void a.play().catch((e: unknown) => {
     if (e instanceof DOMException && e.name === 'NotAllowedError') return;
     cache.delete(src);
-    if (fallback && fallback !== src) playSrc(fallback);
+    const rest = (Array.isArray(fallback) ? fallback : [fallback]).filter((s): s is string => !!s && s !== src);
+    if (rest.length) playSrc(rest[0], rest.slice(1));
   });
 }
 
@@ -111,7 +132,8 @@ export function playSound(name: SoundName): void {
     if (now - lastDoor < 400) return;
     lastDoor = now;
   }
-  playSrc(soundSrc(name), soundSrc(name, ''));
+  const [first, ...rest] = chain(name, choices[name]);
+  playSrc(first ?? null, rest);
 }
 
 /** Records up to `seconds` of microphone audio for a voice-line slot. */

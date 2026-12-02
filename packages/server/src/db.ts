@@ -201,6 +201,23 @@ CREATE TABLE IF NOT EXISTS wallpaper_votes (
 );`);
     },
   },
+  {
+    version: 4,
+    name: 'server default sounds',
+    up: (db) => {
+      // The admin's default sound per slot. The file is a server-owned copy (key sound-default-<slot>-<version>),
+      // so it keeps working if the library item it came from is deleted or made private.
+      db.exec(`CREATE TABLE IF NOT EXISTS server_sounds (
+  slot TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  version INTEGER NOT NULL,
+  updated_by TEXT,
+  updated_at INTEGER NOT NULL
+);`);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.reduce((v, m) => Math.max(v, m.version), 1);

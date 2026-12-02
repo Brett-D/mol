@@ -393,7 +393,31 @@ test('My Uploads switches an upload between private and shared', async () => {
   await up.getByLabel('Close').click();
 });
 
-test('right-click menus and the shared desktop wallpaper', async () => {  const menu = (p: Page) => p.locator('.ctx-menu');
+test('the admin sets a server default sound that people can override', async () => {
+  await max.getByRole('button', { name: 'Start' }).click();
+  await max.getByRole('button', { name: 'MOL Admin' }).click();
+  const admin = win(max, 'admin');
+  await admin.getByRole('button', { name: 'Sounds' }).click();
+  const row = admin.locator('[data-slot="door-open"]');
+  const chooser = max.waitForEvent('filechooser');
+  await row.getByRole('button', { name: 'Upload...' }).click();
+  await (await chooser).setFiles(path.join(process.cwd(), 'packages/web/public/sounds/moo.mp3'));
+  await expect(row).toContainText('moo');
+
+  await bob.getByRole('button', { name: 'Start' }).click();
+  await bob.getByRole('button', { name: 'Preferences' }).click();
+  const prefs = win(bob, 'prefs');
+  await prefs.getByRole('button', { name: 'Sounds' }).click();
+  const pick = prefs.getByLabel('Sound for Buddy signs on (door opens)');
+  await expect(pick.locator('option').first()).toHaveText('Server default (moo)');
+
+  await row.getByRole('button', { name: 'Reset to built-in' }).click();
+  await expect(pick.locator('option').first()).toHaveText('MOL default');
+  await prefs.getByLabel('Close').click();
+  await admin.locator('button.btn', { hasText: 'Close' }).click();
+});
+test('right-click menus and the shared desktop wallpaper', async () => {
+  const menu = (p: Page) => p.locator('.ctx-menu');
   await max.locator('.desktop').click({ button: 'right', position: { x: 40, y: 650 } });
   await expect(menu(max).getByRole('menuitem', { name: 'Arrange Icons by Name' })).toBeVisible();
   await menu(max).getByRole('menuitem', { name: 'New' }).hover();

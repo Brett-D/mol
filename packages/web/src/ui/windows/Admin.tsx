@@ -6,6 +6,7 @@ import { me, userName } from '../../state/store.ts';
 import { addEveryone } from '../../state/chat.ts';
 import { fmtAgo, useClose } from '../components/common.tsx';
 import { WallpaperAdmin } from './Display.tsx';
+import { AdminSounds } from './AdminSounds.tsx';
 
 interface AdminUser {
   id: string;
@@ -30,7 +31,7 @@ const copy = (s: string) => void navigator.clipboard?.writeText(s).catch(() => u
 
 export function Admin() {
   const close = useClose();
-  const [tab, setTab] = useState<'users' | 'invites' | 'signup' | 'rooms' | 'library' | 'wallpaper' | 'storage'>('users');
+  const [tab, setTab] = useState<'users' | 'invites' | 'signup' | 'rooms' | 'library' | 'sounds' | 'wallpaper' | 'storage'>('users');
   const [lib, setLib] = useState<{ id: string; kind: string; name: string; ownerId: string; size: number; mime: string }[]>([]);
   const [rooms, setRooms] = useState<{ id: string; name: string; members: number; autoJoin: boolean }[]>([]);
   const [list, setList] = useState<AdminUser[]>([]);
@@ -71,9 +72,9 @@ export function Admin() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div class="tabs">
-        {(['users', 'invites', 'signup', 'rooms', 'library', 'wallpaper', 'storage'] as const).map((t) => (
+        {(['users', 'invites', 'signup', 'rooms', 'library', 'sounds', 'wallpaper', 'storage'] as const).map((t) => (
           <button key={t} class={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-            {{ users: 'Users', invites: 'Invites', signup: 'Sign-up', rooms: 'Rooms', library: 'Library', wallpaper: 'Wallpaper', storage: 'Storage' }[t]}
+            {{ users: 'Users', invites: 'Invites', signup: 'Sign-up', rooms: 'Rooms', library: 'Library', sounds: 'Sounds', wallpaper: 'Wallpaper', storage: 'Storage' }[t]}
           </button>
         ))}
       </div>
@@ -331,6 +332,7 @@ export function Admin() {
             </tbody>
           </table>
         )}
+        {tab === 'sounds' && <AdminSounds />}
         {tab === 'wallpaper' && <WallpaperAdmin />}
         {tab === 'storage' && stats && (
           <>
