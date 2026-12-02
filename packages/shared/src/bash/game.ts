@@ -2,7 +2,7 @@
 // snapshot/results). The server's lobby framework and the browser's offline loopback both drive it.
 import { type BotBrain, botCmds, newBrain } from './bots.ts';
 import { type ClientMsg, type Cmd, CMD_DT, type MatchConfig, MAX_PLAYERS, MOB_KINDS, type MobKind, POWERUP_LIST, type PowerUp, type RosterEntry, SHOP, type ShopItem, type Snapshot, TICK_DT, WEAPON_COUNT } from './defs.ts';
-import { ownState, type Player, World } from './sim.ts';
+import { fallPlayer, ownState, type Player, World } from './sim.ts';
 
 export interface BashPlayerInfo {
   id: string;
@@ -155,6 +155,8 @@ export class BashGame {
         w.applyCmd(p, seat.queue.shift()!);
         seat.budget -= CMD_DT;
       }
+      // A client that's gone quiet (its budget is full and nothing is queued) still falls back to the floor.
+      if (!seat.queue.length && seat.budget >= 0.25 - 1e-9) fallPlayer(p, TICK_DT);
     }
     w.step(TICK_DT);
     this.tickEvents = w.events.length;

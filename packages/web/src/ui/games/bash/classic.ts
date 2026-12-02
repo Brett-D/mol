@@ -47,7 +47,7 @@ export function billboards(ents: Ent[], cam: Camera, time: number): Billboard[] 
         const sp = mobSprites(e.kind);
         const front = Math.abs(angDiff(Math.atan2(cam.y - e.y, cam.x - e.x), e.yaw)) < Math.PI / 2;
         const sprite = e.flags & 1 ? sp.dance[Math.floor(time * 4) % 2] : e.flags & 8 ? (walk ? sp.attack : sp.walk[0]) : (front ? sp.walk : sp.back)[walk];
-        out.push({ x: e.x, y: e.y, z: 0, h: def.height * (def.boss ? 1.35 : 1), sprite, tint: e.flags & 4 ? 0x70ffffff : e.flags & 2 ? 0x40ffd76a : 0 });
+        out.push({ x: e.x, y: e.y, z: 0, h: def.height, sprite, tint: e.flags & 4 ? 0x70ffffff : e.flags & 2 ? 0x40ffd76a : 0 });
         break;
       }
       case 'player': {

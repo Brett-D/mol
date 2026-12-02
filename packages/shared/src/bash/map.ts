@@ -55,6 +55,8 @@ export interface GameMap {
   decor: (Pt & { kind: DecorKind; solid: boolean })[];
   /** Steps to the Bachelor for every tile (-1 = unreachable/wall). */
   flow: Int16Array;
+  /** Tiles nobody can stand in the middle of: walls and solid decor (palms). The throne's tile is the mobs' goal, so it isn't. */
+  blocked: Uint8Array;
 }
 
 export function parseMap(id: string, name: string, rows: string[], opts: { outdoor: boolean }): GameMap {
@@ -76,6 +78,7 @@ export function parseMap(id: string, name: string, rows: string[], opts: { outdo
     pickups: [],
     decor: [],
     flow: new Int16Array(w * h).fill(-1),
+    blocked: new Uint8Array(w * h),
   };
   let perf = 0;
   rows.forEach((row, y) => {
@@ -130,6 +133,8 @@ export function parseMap(id: string, name: string, rows: string[], opts: { outdo
       if (best >= 0) m.floor[y * w + x] = best;
     }
   });
+  for (let i = 0; i < w * h; i++) m.blocked[i] = m.wall[i] ? 1 : 0;
+  for (const d of m.decor) if (d.solid) m.blocked[Math.floor(d.y) * w + Math.floor(d.x)] = 1;
   if (m.bachelor) m.decor.push({ ...m.bachelor, kind: 'throne', solid: true });
   computeFlow(m);
   return m;
@@ -138,6 +143,12 @@ export function parseMap(id: string, name: string, rows: string[], opts: { outdo
 export function isWall(m: GameMap, tx: number, ty: number): boolean {
   if (tx < 0 || ty < 0 || tx >= m.w || ty >= m.h) return true;
   return m.wall[ty * m.w + tx] !== 0;
+}
+
+/** Walls and solid decor, for path finding (movement itself uses exact circles). */
+export function isBlocked(m: GameMap, tx: number, ty: number): boolean {
+  if (tx < 0 || ty < 0 || tx >= m.w || ty >= m.h) return true;
+  return m.blocked[ty * m.w + tx] !== 0;
 }
 
 export function floorAt(m: GameMap, x: number, y: number): number {
@@ -269,7 +280,7 @@ function computeFlow(m: GameMap): void {
     ]) {
       const nx = x + dx;
       const ny = y + dy;
-      if (isWall(m, nx, ny)) continue;
+      if (isBlocked(m, nx, ny)) continue;
       const j = ny * m.w + nx;
       if (m.flow[j] >= 0) continue;
       m.flow[j] = m.flow[i] + 1;
@@ -296,9 +307,9 @@ export function flowDir(m: GameMap, x: number, y: number): Pt {
       if (!dx && !dy) continue;
       const nx = tx + dx;
       const ny = ty + dy;
-      if (isWall(m, nx, ny)) continue;
+      if (isBlocked(m, nx, ny)) continue;
       // No corner cutting.
-      if (dx && dy && (isWall(m, tx + dx, ty) || isWall(m, tx, ty + dy))) continue;
+      if (dx && dy && (isBlocked(m, tx + dx, ty) || isBlocked(m, tx, ty + dy))) continue;
       const f = m.flow[ny * m.w + nx];
       if (f >= 0 && f < best) {
         best = f;

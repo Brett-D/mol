@@ -697,6 +697,7 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
     let perf = { frames: 0, since: 0 };
     const input = new Input(wrap);
     if (win) input.owns = () => ownsKeys(win.id);
+    input.menuOpen = () => refs.current.overlay === 'pause' || refs.current.overlay === 'shop';
     let client: BashClient | null = null;
     const link = session.connect(
       (s) => client?.onSnap(s),

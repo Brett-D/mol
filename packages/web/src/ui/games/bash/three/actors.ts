@@ -358,5 +358,5 @@ export class Actors {
   }
 }
 
-/** Scale of a mob's body compared with a player. */
-export const mobScale = (kind: MobKind) => (MOBS[kind].height / 0.75) * (MOBS[kind].boss ? 1.2 : 1);
+/** Scale of a mob's body: a rig stands 0.78 tall, and the drawn body matches the mob's hit height. */
+export const mobScale = (kind: MobKind) => MOBS[kind].height / 0.78;

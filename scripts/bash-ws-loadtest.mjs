@@ -60,7 +60,8 @@ const cookies = [];
 for (let i = 0; i < players; i++) cookies.push(await signup(`Bot${run}x${i + 1}`, { signupToken: token }));
 console.log(`Signed up ${players} bot players. Playing ${mode} for ${seconds}s...`);
 
-const stats = cookies.map(() => ({ snaps: 0, bytes: 0, gaps: [], last: 0, rtt: [] }));
+// Per player: snapshots and bytes from its first snapshot on (not counting sign-on or the lobby countdown).
+const stats = cookies.map(() => ({ snaps: 0, bytes: 0, gaps: [], first: 0, last: 0, rtt: [] }));
 const sockets = [];
 let stop = false;
 
@@ -83,6 +84,7 @@ function bot(i, cookie) {
     st.snaps++;
     st.bytes += raw.length;
     if (st.last) st.gaps.push(now - st.last);
+    else st.first = now;
     st.last = now;
     me = msg.snap.me;
     ps = msg.snap.ps;
@@ -126,8 +128,10 @@ const rtt = stats.flatMap((s) => s.rtt).sort((a, b) => a - b);
 const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : 0);
 const snaps = stats.reduce((n, s) => n + s.snaps, 0);
 const bytes = stats.reduce((n, s) => n + s.bytes, 0);
+/** Summed seconds each player was actually receiving snapshots. */
+const active = stats.reduce((n, s) => n + (s.last > s.first ? (s.last - s.first) / 1000 : 0), 0) || 1;
 console.log(`Bachelor Bash network load test: ${players} players over WebSockets, ${mode}, ${seconds}s, ${base}`);
-console.log(`Snapshots: ${(snaps / players / elapsed).toFixed(1)}/s per player (target 20), gap p50 ${pct(all, 0.5).toFixed(1)} ms, p95 ${pct(all, 0.95).toFixed(1)} ms, p99 ${pct(all, 0.99).toFixed(1)} ms, max ${(all[all.length - 1] ?? 0).toFixed(1)} ms`);
-console.log(`Bandwidth: ${(bytes / snaps / 1024).toFixed(2)} KB per snapshot, ${(bytes / players / elapsed / 1024).toFixed(1)} KB/s per player, ${(bytes / elapsed / 1024).toFixed(0)} KB/s total`);
+console.log(`Snapshots: ${(snaps / active).toFixed(1)}/s per player while playing (target 20), gap p50 ${pct(all, 0.5).toFixed(1)} ms, p95 ${pct(all, 0.95).toFixed(1)} ms, p99 ${pct(all, 0.99).toFixed(1)} ms, max ${(all[all.length - 1] ?? 0).toFixed(1)} ms`);
+console.log(`Bandwidth: ${(bytes / snaps / 1024).toFixed(2)} KB per snapshot, ${(bytes / active / 1024).toFixed(1)} KB/s per player, ${((bytes / active) * players / 1024).toFixed(0)} KB/s total with everyone in`);
 console.log(`WebSocket round trip: p50 ${pct(rtt, 0.5).toFixed(1)} ms, p95 ${pct(rtt, 0.95).toFixed(1)} ms`);
 process.exit(0);

@@ -60,7 +60,9 @@ function openRow(w: World, len: number): { x: number; y: number } {
 describe('Bachelor Bash maps', () => {
   it.each(['suite', 'rooftop'] as const)('%s: every floor tile reaches the Bachelor, with spawns for both teams', (id) => {
     const m = getMap(id);
-    for (let i = 0; i < m.w * m.h; i++) if (!m.wall[i]) expect(m.flow[i]).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < m.w * m.h; i++) if (!m.blocked[i]) expect(m.flow[i]).toBeGreaterThanOrEqual(0);
+    // Palms are in the way: path finding goes around them.
+    for (const d of m.decor) if (d.solid && d.kind === 'palm') expect(m.flow[Math.floor(d.y) * m.w + Math.floor(d.x)]).toBe(-1);
     expect(m.spawns[0].length).toBeGreaterThanOrEqual(2);
     expect(m.spawns[1].length).toBeGreaterThanOrEqual(2);
     expect(m.mobSpawns.length).toBeGreaterThanOrEqual(2);
@@ -361,6 +363,15 @@ describe('BashGame (the public-game instance)', () => {
     expect(p.x - at.x).toBeLessThanOrEqual(WALK * 0.05 + 1e-6);
     g.input('u1', { t: 'cmds', c: [cmd({ s: 1, my: 1 })] });
     expect(p.lastSeq).toBe(3);
+  });
+
+  it('a player whose client goes quiet mid-jump still lands', () => {
+    const g = new BashGame(cfg(), 1, [{ id: 'u1', name: 'Max' }]);
+    const p = g.world.players.get(g.pidOf('u1')!)!;
+    p.z = 0.4;
+    p.vz = 1;
+    for (let i = 0; i < 20; i++) g.tick();
+    expect(p.z).toBe(0);
   });
 
   it('delivers events raised between ticks, like a shop purchase', () => {

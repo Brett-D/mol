@@ -45,6 +45,8 @@ export class Input {
   onKey?: (key: string, down: boolean) => void;
   /** Whether this game window has the keyboard (another MOL window may be in front). */
   owns: () => boolean = () => true;
+  /** A menu (pause, shop) is open: let its buttons have the keyboard. */
+  menuOpen: () => boolean = () => false;
   private off: (() => void)[] = [];
 
   constructor(private el: HTMLElement) {
@@ -54,6 +56,11 @@ export class Input {
       if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
       if (!this.owns()) return;
       const k = e.code;
+      if (this.menuOpen()) {
+        // Only the keys that close the menu; Tab, Space and Enter work the menu as usual.
+        if (k === 'Escape' || k === 'KeyB') this.onKey?.(k, true);
+        return;
+      }
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault();
       if (!this.keys.has(k)) this.onKey?.(k, true);
       this.keys.add(k);

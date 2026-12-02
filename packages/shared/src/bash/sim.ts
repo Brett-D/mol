@@ -268,6 +268,17 @@ export function movePlayer(m: GameMap, p: PlayerState, c: Cmd, dt: number): void
   }
 }
 
+/** Gravity alone, for a player whose client has stopped sending input (a backgrounded tab mid-jump). */
+export function fallPlayer(p: PlayerState, dt: number): void {
+  if (p.z <= 0 && p.vz <= 0) return;
+  p.vz -= GRAVITY * dt;
+  p.z += p.vz * dt;
+  if (p.z <= 0) {
+    p.z = 0;
+    p.vz = 0;
+  }
+}
+
 // ---------------------------------------------------------------- world entities
 
 export interface Player extends PlayerState {

@@ -1,6 +1,6 @@
 // Bachelor Bash bots: simple, beatable AI used for offline practice and load tests.
 import { BTN_FIRE, BTN_JUMP, BTN_USE, type Cmd, EYE, MOBS, W_CASH, W_CONFETTI, W_GRENADE, W_PISTOL, W_POPPER, W_SOAKER, WEAPONS } from './defs.ts';
-import { isWall, lineOfSight, type Pt } from './map.ts';
+import { isBlocked, lineOfSight, type Pt } from './map.ts';
 import type { Player, World } from './sim.ts';
 
 export interface BotBrain {
@@ -28,7 +28,7 @@ function bfsPath(w: World, from: Pt, to: Pt): Pt[] {
   const sy = Math.floor(from.y);
   const gx = Math.floor(to.x);
   const gy = Math.floor(to.y);
-  if (isWall(m, gx, gy)) return [];
+  if (isBlocked(m, gx, gy)) return [];
   const prev = new Int32Array(m.w * m.h).fill(-1);
   const start = sy * m.w + sx;
   const goal = gy * m.w + gx;
@@ -46,7 +46,7 @@ function bfsPath(w: World, from: Pt, to: Pt): Pt[] {
     ]) {
       const nx = x + dx;
       const ny = y + dy;
-      if (isWall(m, nx, ny)) continue;
+      if (isBlocked(m, nx, ny)) continue;
       const j = ny * m.w + nx;
       if (prev[j] >= 0) continue;
       prev[j] = i;
@@ -191,7 +191,7 @@ function pickGoal(w: World, p: Player, rand: () => number): Pt | null {
     for (let i = 0; i < 10; i++) {
       const x = b.x + (rand() - 0.5) * 7;
       const y = b.y + (rand() - 0.5) * 7;
-      if (!isWall(w.map, Math.floor(x), Math.floor(y))) return { x, y };
+      if (!isBlocked(w.map, Math.floor(x), Math.floor(y))) return { x, y };
     }
   }
   const ups = w.pickups.filter((k) => k.up);
