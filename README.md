@@ -81,7 +81,9 @@ After that, use **Start → MOL Admin → Invites** to invite friends, or switch
 
 ## Bachelor Bash
 
-A Doom-style party shooter with original art, sound and maps (Vegas Hotel Suite and Rooftop Pool Party). Nobody gets hurt: people get soaked or confetti'd and respawn.
+A boomer-shooter-style party game with original art, sound and maps (Vegas Hotel Suite and Rooftop Pool Party). Nobody gets hurt: people get soaked or confetti'd and respawn.
+
+- **Graphics:** real 3D (three.js/WebGL2) with lit rooms, low-poly animated characters and pixelated, gritty textures, or **Classic 2.5D** (a raycaster with pixel-art sprites). Pick it, plus Quality (Low/Medium/High) and a CRT look, in the game's Settings. Phones without WebGL2, or too slow for 3D, drop to Low and then to Classic automatically.
 
 - **Modes:** Free-for-all, Teams (Groom's Crew vs Best Man's Crew) with time and frag limits, and **Survival: Protect the Bachelor**, a co-op wave mode where everyone defends the Bachelor (his face is the MOL buddy's) from party poopers, noisy neighbours, paparazzi, bouncers and bosses. Survival has a shop between waves, revives and a per-server leaderboard.
 - **Weapons:** champagne-cork popper, confetti cannon, beer grenades (a splash gets you **wasted**: wobbly, blurry screen, drifting aim, stumbling and briefly reversed strafe), water pistol, super-soaker, and party cash for tipping.
@@ -89,6 +91,8 @@ A Doom-style party shooter with original art, sound and maps (Vegas Hotel Suite 
 - **Showroom:** on the hotel suite, toss party cash to the (fully clothed) show performers and they dance for you. Admins can switch the performers off for this server (in the game's menu).
 - **Controls:** PC uses pointer-lock mouse look, WASD, Space, Shift, E, 1–6 / wheel, Tab and B. Phones play in landscape with twin thumb sticks, buttons, a weapon wheel and optional gyro aim. **Reduce motion** swaps the wasted wobble and blur for a vignette and slower turning.
 - **Multiplayer** is server-authoritative at 20 ticks a second with client prediction, interpolation and lag compensation. The simulation lives in `packages/shared/src/bash` and runs on the server as a public game (`packages/server/src/games/bash`), or in the browser for offline practice with bots. Public games are server-visible, so the lobby says so.
+
+All of the game's art is made in code (textures, models, pixel sprites, sounds) except the Bachelor's face, a photo of the MOL buddy. The 3D renderer uses [three.js](https://threejs.org) (MIT licence), loaded only when the game opens.
 
 `node scripts/bash-loadtest.mjs --players 20` runs 20 client bots against the real simulation in real time and reports tick timings, CPU, memory and bandwidth.
 
