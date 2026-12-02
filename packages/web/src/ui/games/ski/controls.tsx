@@ -87,8 +87,15 @@ export function canvasPointer(rig: Rig, canvasRef: RefObject<HTMLCanvasElement |
     const rect = canvasRef.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
+  // Only the first finger on the slope steers; a second one can't take over or end it.
+  let finger: number | null = null;
   const end = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse' || e.type === 'pointerleave') rig.pointer = null;
+    if (e.pointerType === 'mouse') {
+      if (e.type === 'pointerleave') rig.pointer = null;
+    } else if (e.pointerId === finger) {
+      finger = null;
+      rig.pointer = null;
+    }
   };
   return {
     onPointerDown: (e: PointerEvent) => {
@@ -100,6 +107,8 @@ export function canvasPointer(rig: Rig, canvasRef: RefObject<HTMLCanvasElement |
         return;
       }
       e.preventDefault();
+      if (finger !== null) return;
+      finger = e.pointerId;
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       rig.pointer = { kind: 'touch', ...pos(e) };
     },
@@ -107,7 +116,7 @@ export function canvasPointer(rig: Rig, canvasRef: RefObject<HTMLCanvasElement |
       if (e.pointerType === 'mouse') {
         rig.mouseMode = true;
         rig.pointer = { kind: 'mouse', ...pos(e) };
-      } else if (rig.pointer?.kind === 'touch') rig.pointer = { kind: 'touch', ...pos(e) };
+      } else if (e.pointerId === finger) rig.pointer = { kind: 'touch', ...pos(e) };
     },
     onPointerUp: end,
     onPointerCancel: end,
@@ -118,13 +127,17 @@ export function canvasPointer(rig: Rig, canvasRef: RefObject<HTMLCanvasElement |
 
 /** On-screen buttons for phones: press = one step, hold = repeat; ▼ held = tuck. */
 export function SkiPad({ rig, steer }: { rig: Rig; steer: () => boolean }) {
-  const hold = useRef<number | null>(null);
-  const release = () => {
-    if (hold.current !== null) clearInterval(hold.current);
-    hold.current = null;
-    rig.downHeld = false;
+  // Each finger has its own button, so holding ◀ or ▼ while tapping Jump keeps the hold going.
+  const held = useRef(new Map<number, { timer: number | null; tuck: boolean }>());
+  const releaseOne = (id: number) => {
+    const h = held.current.get(id);
+    if (!h) return;
+    if (h.timer !== null) clearInterval(h.timer);
+    held.current.delete(id);
+    rig.downHeld = [...held.current.values()].some((x) => x.tuck);
   };
-  useEffect(() => release, []);
+  const release = (e: PointerEvent) => releaseOne(e.pointerId);
+  useEffect(() => () => [...held.current.keys()].forEach(releaseOne), []);
   const push = (a: Action) => {
     if (steer()) pushAction(rig, a);
   };
@@ -132,10 +145,10 @@ export function SkiPad({ rig, steer }: { rig: Rig; steer: () => boolean }) {
     onPointerDown: (e: PointerEvent) => {
       e.preventDefault();
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      release();
+      releaseOne(e.pointerId);
       push(a);
       if (a === 'D') rig.downHeld = true;
-      if (repeat) hold.current = window.setInterval(() => push(a), 170);
+      held.current.set(e.pointerId, { timer: repeat ? window.setInterval(() => push(a), 170) : null, tuck: a === 'D' });
     },
     onPointerUp: release,
     onPointerCancel: release,

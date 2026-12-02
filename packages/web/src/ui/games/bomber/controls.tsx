@@ -1,5 +1,5 @@
 import { I_BOMB, I_FIRE, I_SPEED, type Player } from '@mol/shared/bomber';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { activeWin } from '../../../state/windows.ts';
 import { isPhone } from '../../components/common.tsx';
 import { itemIconUrl } from './sprites.ts';
@@ -72,10 +72,15 @@ export function usePadKeys(pad: Pad, winId: string): void {
 
 /** Phones: a D-pad on the left and a big Bomb button on the right. */
 export function TouchPad({ pad }: { pad: Pad }) {
+  // One finger drives the D-pad; a second touch on it is ignored (and can't end the first).
+  const owner = useRef<number | null>(null);
   const dpad = (e: PointerEvent) => {
     const el = e.currentTarget as HTMLElement;
-    if (e.type === 'pointerdown') el.setPointerCapture(e.pointerId);
-    else if (!el.hasPointerCapture(e.pointerId)) return;
+    if (e.type === 'pointerdown') {
+      if (owner.current !== null && owner.current !== e.pointerId) return;
+      owner.current = e.pointerId;
+      el.setPointerCapture(e.pointerId);
+    } else if (e.pointerId !== owner.current || !el.hasPointerCapture(e.pointerId)) return;
     e.preventDefault();
     const r = el.getBoundingClientRect();
     const dx = e.clientX - (r.left + r.width / 2);
@@ -85,6 +90,8 @@ export function TouchPad({ pad }: { pad: Pad }) {
     el.dataset.dir = String(d);
   };
   const release = (e: PointerEvent) => {
+    if (e.pointerId !== owner.current) return;
+    owner.current = null;
     pad.touch = 0;
     (e.currentTarget as HTMLElement).dataset.dir = '0';
   };

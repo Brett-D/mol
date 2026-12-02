@@ -25,7 +25,8 @@ export function sendGameMsg(convId: string, game: GameMsg): Promise<void> {
 
 export function openMatch(convId: string, session: string, game: string): void {
   const def = gameById(game);
-  openWin('game', { game, convId, session }, { key: `match:${session}`, size: def?.size });
+  // Keyed by conversation too: the same session id in another chat is a different match.
+  openWin('game', { game, convId, session }, { key: `match:${convId}:${session}`, size: def?.size });
 }
 
 /** Seeds are 31-bit so they're the same everywhere (and in JSON). */
