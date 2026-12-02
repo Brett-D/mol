@@ -7,7 +7,6 @@ import { errorText } from '../../lib/api.ts';
 import { domToRich, runCss } from '../../lib/editor.ts';
 import { downloadToBlob, formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
 import { isImage, prepareImage } from '../../lib/images.ts';
-import { type LibraryItem, libraryUrl, libraryVersion, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
 import {
   addSystemLine,
   convTitle,
@@ -34,6 +33,7 @@ import {
   vault,
 } from '../../state/store.ts';
 import { activeWin, openWin } from '../../state/windows.ts';
+import { GifPicker } from './GifPicker.tsx';
 import { GameLine, GamesButton, gameMenuItems } from '../games/multi.tsx';
 import {
   ActionMenu,
@@ -48,7 +48,7 @@ import {
   ui,
   useClose,
   useLongPress,
-  useOutsideClose,
+  
   useWin,
   WinCtx,
 } from '../components/common.tsx';
@@ -382,67 +382,6 @@ export async function sendFilesTo(
     }
   }
 }
-/** Shared pictures and GIFs that everyone on MOL uploaded. Sending one still goes end-to-end encrypted. */
-function LibraryPicker({ onSend, onClose }: { onSend: (file: File) => void; onClose: () => void }) {
-  const ref = useOutsideClose(true, onClose);
-  const [items, setItems] = useState<LibraryItem[] | null>(null);
-  const [msg, setMsg] = useState('');
-  const up = useRef<HTMLInputElement>(null);
-  const reload = () => void listLibrary('picture').then(setItems).catch((e) => setMsg(errorText(e)));
-  useEffect(reload, [libraryVersion.value]);
-  const send = async (it: LibraryItem) => {
-    const blob = await (await fetch(libraryUrl(it.id), { credentials: 'same-origin' })).blob();
-    const ext = it.mime.split('/')[1].replace('jpeg', 'jpg');
-    onSend(new File([blob], `${it.name}.${ext}`, { type: it.mime }));
-    onClose();
-  };
-  const share = async (f: File) => {
-    setMsg('');
-    try {
-      const clean = await stripPhotoMetadata(f);
-      await shareToLibrary('picture', clean, f.name.replace(/\.[^.]+$/, ''));
-      reload();
-    } catch (e) {
-      setMsg(errorText(e));
-    }
-  };
-  return (
-    <div class="picker library" ref={ref} style={{ bottom: '100%', left: '4px' }}>
-      <b>MOL Library: pictures & GIFs</b>
-      <div class="lib-grid">
-        {items === null && <span class="muted">Loading...</span>}
-        {items?.length === 0 && <span class="muted">Nothing shared yet. Be the first!</span>}
-        {items?.map((it) => (
-          <button key={it.id} title={`${it.name} (from ${userName(it.ownerId)})`} onClick={() => void send(it)}>
-            <img src={libraryUrl(it.id)} alt={it.name} loading="lazy" />
-          </button>
-        ))}
-      </div>
-      <div class="row">
-        <button class="btn" onClick={() => up.current?.click()}>
-          Share a picture...
-        </button>
-        <span class="muted" style={{ fontSize: '11px' }}>
-          Everyone on MOL can see and use it.
-        </span>
-      </div>
-      {msg && <div class="err">{msg}</div>}
-      <input
-        ref={up}
-        type="file"
-        accept="image/gif,image/png,image/jpeg,image/webp"
-        hidden
-        onChange={(e) => {
-          const t = e.target as HTMLInputElement;
-          const f = t.files?.[0];
-          t.value = '';
-          if (f) void share(f);
-        }}
-      />
-    </div>
-  );
-}
-
 const SIZE_STEPS = [2, 3, 5];
 
 function Composer({ convId, disabled, onSent }: { convId: string; disabled?: string; onSent?: () => void }) {
@@ -573,8 +512,8 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
       <button class="fbtn" title="Send a file" onClick={() => pick(fileInput.current)}>
         <img src={ui('file')} alt="" />
       </button>
-      <button class="fbtn" title="MOL Library: shared pictures and GIFs" onClick={() => setPicker(picker === 'library' ? null : 'library')}>
-        <img src={ui('expressions')} alt="" />
+      <button class="fbtn gif-btn" title="GIFs, buddy icons and shared pictures" onClick={() => setPicker(picker === 'library' ? null : 'library')}>
+        GIF
       </button>
       <button class="fbtn" title="Insert smiley" onClick={() => setPicker(picker === 'smiley' ? null : 'smiley')}>
         <img src={ui('smiley')} alt="" />
@@ -585,7 +524,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
   return (
     <div class="compose" style={{ position: 'relative' }}>
       {showFmt && fmtbar}
-      {picker === 'library' && <LibraryPicker onSend={(f) => void sendFiles([f], true)} onClose={() => setPicker(null)} />}
+      {picker === 'library' && <GifPicker onSend={(f) => void sendFiles([f], true)} onClose={() => setPicker(null)} />}
       {picker === 'smiley' && <SmileyPicker onPick={insertSmiley} onClose={() => setPicker(null)} style={{ top: '26px', right: '4px' }} />}
       {picker === 'fg' && (
         <ColorPicker
@@ -677,7 +616,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
             { label: 'Photo or picture', onClick: () => pick(picInput.current) },
             { label: 'File', onClick: () => pick(fileInput.current) },
             { label: 'Smiley', onClick: () => setPicker('smiley') },
-            { label: 'MOL Library (shared pictures & GIFs)', onClick: () => setPicker('library') },
+            { label: 'GIFs, buddy icons & shared pictures', onClick: () => setPicker('library') },
             { label: 'Link', onClick: addLink },
           ]}
         />
