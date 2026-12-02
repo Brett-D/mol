@@ -18,6 +18,18 @@ Windows, Mac, Android and iPhone.
   - **MOL Messenger**: the same XP skin, sized for fingers. Full-screen screens, bottom tabs
     (Buddies / Chats / Away / Me), swipe-right to go back, long-press menus.
   - Switch any time: Start menu or *My MOL* menu → "Switch to MOL Messenger", or Me → "Switch to Windows XP desktop".
+- **Right-click menus** all over the XP desktop (long-press on touch screens):
+  - Desktop: Arrange Icons, Refresh, New ▸, Properties.
+  - Desktop icons: Open, Rename, Properties.
+  - Buddies: Send IM, Send File, Get Info, Invite, Warn, Block, Add/Move to group, Remove.
+  - IM and room transcripts: Copy, Select All, Get Info, Warn, Block.
+  - Taskbar buttons: Restore, Minimize, Maximize, Close.
+  - Tray icon: Buddy List, Away, Sign Off.
+- **One shared desktop wallpaper.** Everyone in XP mode sees the same wallpaper, and anyone can change it in **Display Properties** (right-click the desktop → Properties).
+  - Choices: original built-in scenes, the MOL logo, a solid colour, shared library pictures or your own upload, with Center / Tile / Stretch / Fill.
+  - Changes show up for everyone instantly, with an Undo.
+  - To keep it friendly: a history to restore from, a per-person cooldown (default 5 minutes), thumbs-down votes that change it back (default 3, or a majority of people online if that's smaller), and an admin lock (**Admin → Wallpaper**).
+  - Uploaded wallpapers are shared library pictures: not end-to-end encrypted, with photo metadata removed.
 - **Buddy List** with groups, online/offline/away/idle, sign-on balloons and door sounds.
 - **Instant Messages** that look like the classic IM window: fonts, colors, bold/italic/underline,
   links, smileys, typing indicator ("is typing…" / "has entered text"), warning level, Warn, Block,
@@ -78,6 +90,15 @@ The end-to-end suite signs up several users in real browsers and checks IMs, typ
 second device, encrypted files, away messages, rooms with late joiners, share links, the Lounge,
 Warn/Block, Messenger mode on a phone-sized screen, and finally scans the server's database and file
 store to make sure no plaintext was ever stored.
+
+### Upgrades keep your data
+
+The database lives on App Service's persistent `/home` share and files live in Blob Storage, so a
+deploy never wipes chats. Schema changes are numbered, additive migrations in
+`packages/server/src/db.ts`, tracked with SQLite's `user_version`. Before migrating, the server takes a
+`VACUUM INTO` backup, which is uploaded to Blob in production. `packages/server/test/upgrade.test.ts`
+builds a database with the first released schema and checks that everything is still readable after
+upgrading.
 
 ## Deploy to Azure
 

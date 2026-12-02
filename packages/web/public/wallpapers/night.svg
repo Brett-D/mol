@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050a2a"/><stop offset="0.7" stop-color="#1b2a6b"/><stop offset="1" stop-color="#3b4a9b"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#n)"/>
+  <g fill="#fff">
+    <circle cx="120" cy="90" r="2"/><circle cx="300" cy="200" r="1.5"/><circle cx="520" cy="80" r="2.2"/><circle cx="700" cy="260" r="1.4"/>
+    <circle cx="880" cy="120" r="1.8"/><circle cx="1050" cy="60" r="2.4"/><circle cx="1250" cy="210" r="1.6"/><circle cx="1450" cy="110" r="2"/>
+    <circle cx="200" cy="380" r="1.3"/><circle cx="640" cy="420" r="1.6"/><circle cx="1180" cy="400" r="1.2"/><circle cx="1500" cy="330" r="1.7"/>
+  </g>
+  <circle cx="1300" cy="230" r="70" fill="#f5f0c8"/><circle cx="1330" cy="210" r="70" fill="#0b1440"/>
+  <path d="M0 820 L180 700 L330 790 L520 640 L700 780 L900 690 L1100 800 L1300 670 L1600 790 L1600 1000 L0 1000 Z" fill="#0a1030"/>
+</svg>

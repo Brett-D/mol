@@ -181,6 +181,26 @@ CREATE INDEX IF NOT EXISTS library_kind ON library(kind, created_at);
 `);
     },
   },
+  {
+    version: 3,
+    name: 'shared desktop wallpaper',
+    up: (db) => {
+      db.exec(`CREATE TABLE IF NOT EXISTS wallpaper_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source TEXT NOT NULL,
+  position TEXT NOT NULL,
+  color TEXT NOT NULL,
+  changed_by TEXT,
+  action TEXT NOT NULL DEFAULT 'changed',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wallpaper_votes (
+  history_id INTEGER NOT NULL REFERENCES wallpaper_history(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (history_id, user_id)
+);`);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.reduce((v, m) => Math.max(v, m.version), 1);

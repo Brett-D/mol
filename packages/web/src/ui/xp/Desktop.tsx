@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
+import { setAway } from '../../state/chat.ts';
 import { signOff } from '../../state/session.ts';
 import { balloons, connected, me, myAway, setMode, users } from '../../state/store.ts';
-import { activeWin, focusWin, minimizeWin, openWin, wins } from '../../state/windows.ts';
-import { APP_ICON, BuddyIcon, ui, useOutsideClose, WinCtx } from '../components/common.tsx';
+import { undoWallpaper, voteWallpaper, wallLook, wallpaperError, wallpaperStyle, wallToast, loadWallpaper } from '../../state/wallpaper.ts';
+import { activeWin, closeWin, focusWin, minimizeWin, openWin, toggleMax, type Win, wins } from '../../state/windows.ts';
+import { ActionMenu, APP_ICON, BuddyIcon, type MenuItem, ui, useLongPress, useOutsideClose, WinCtx } from '../components/common.tsx';
 import { REGISTRY } from '../registry.tsx';
 import { XPWindow } from './XPWindow.tsx';
 
@@ -10,12 +12,39 @@ function openMol() {
   openWin(me.value ? 'buddylist' : 'signon');
 }
 
-const DESK_ICONS = [
-  { id: 'mol', label: 'MOL Instant Messenger', img: '/app-icons/mol-icon-64.png', open: openMol },
-  { id: 'readme', label: 'Read Me', img: '/ui/desk-readme.png', open: () => openWin('readme') },
-  { id: 'computer', label: 'My Computer', img: '/ui/desk-computer.png', open: () => openWin('computer') },
-  { id: 'recycle', label: 'Recycle Bin', img: '/ui/desk-recycle.png', open: () => openWin('recycle') },
+interface DeskIconDef {
+  id: string;
+  label: string;
+  img: string;
+  open: () => void;
+  about: string;
+}
+
+const DESK_ICONS: DeskIconDef[] = [
+  { id: 'mol', label: 'MOL Instant Messenger', img: '/app-icons/mol-icon-64.png', open: openMol, about: 'Shortcut to MOL Instant Messenger (Max On Line).' },
+  { id: 'readme', label: 'Read Me', img: '/ui/desk-readme.png', open: () => openWin('readme'), about: 'Text Document. How MOL works and keeps your chats private.' },
+  { id: 'computer', label: 'My Computer', img: '/ui/desk-computer.png', open: () => openWin('computer'), about: 'System Folder. Your MOL connection and storage.' },
+  { id: 'recycle', label: 'Recycle Bin', img: '/ui/desk-recycle.png', open: () => openWin('recycle'), about: 'System Folder. Deleted items (it is always empty on MOL).' },
 ];
+
+const LABELS_KEY = 'mol.deskLabels';
+const ORDER_KEY = 'mol.deskOrder';
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writeJson(key: string, v: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* private mode */
+  }
+}
+
+type Ctx = { x: number; y: number; title?: string; items: MenuItem[] } | null;
 
 function Clock() {
   const [now, setNow] = useState(new Date());
@@ -106,6 +135,10 @@ function StartMenu({ onClose }: { onClose: () => void }) {
               MOL Admin
             </button>
           )}
+          <button class="start-item" onClick={go(() => openWin('display'))}>
+            <img src={ui('image')} alt="" />
+            Display Properties
+          </button>
           <button class="start-item" onClick={go(toggleFullscreen)}>
             <img src={ui('image')} alt="" />
             Full Screen
@@ -130,31 +163,274 @@ function StartMenu({ onClose }: { onClose: () => void }) {
   );
 }
 
+function DeskIcon({
+  d,
+  label,
+  selected,
+  renaming,
+  onSelect,
+  onMenu,
+  onRenamed,
+}: {
+  d: DeskIconDef;
+  label: string;
+  selected: boolean;
+  renaming: boolean;
+  onSelect: () => void;
+  onMenu: (x: number, y: number) => void;
+  onRenamed: (label: string | null) => void;
+}) {
+  const lp = useLongPress(onMenu);
+  return (
+    <button
+      class={`desk-icon ${selected ? 'selected' : ''}`}
+      data-desk={d.id}
+      {...lp}
+      onClick={(e) => {
+        if (lp.wasLong()) return;
+        onSelect();
+        if ((e as unknown as PointerEvent).pointerType === 'touch') d.open();
+      }}
+      onDblClick={() => !renaming && d.open()}
+      onKeyDown={(e) => {
+        if (renaming) return;
+        if (e.key === 'Enter') d.open();
+        if (e.key === 'F2') onMenu(-1, -1);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onSelect();
+        onMenu(e.clientX, e.clientY);
+      }}
+    >
+      <img src={d.img} alt="" draggable={false} />
+      {renaming ? (
+        <input
+          class="desk-rename"
+          aria-label="Rename"
+          defaultValue={label}
+          maxLength={40}
+          ref={(el) => {
+            if (el) setTimeout(() => (el.focus(), el.select()), 0);
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') onRenamed((e.target as HTMLInputElement).value);
+            if (e.key === 'Escape') onRenamed(null);
+          }}
+          onBlur={(e) => onRenamed((e.target as HTMLInputElement).value)}
+        />
+      ) : (
+        <span>{label}</span>
+      )}
+    </button>
+  );
+}
+
+function TaskButton({ w, active, onMenu }: { w: Win; active: boolean; onMenu: (x: number, y: number) => void }) {
+  const def = REGISTRY[w.kind];
+  const lp = useLongPress(onMenu);
+  return (
+    <button
+      class={`task-btn ${active ? 'active' : ''} ${w.flash ? 'flash' : ''}`}
+      title={def.title(w)}
+      {...lp}
+      onClick={() => !lp.wasLong() && (active ? minimizeWin(w.id) : focusWin(w.id))}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(e.clientX, e.clientY);
+      }}
+    >
+      <img src={def.icon(w)} alt="" />
+      <span>{def.title(w)}</span>
+    </button>
+  );
+}
+
+function WallToast() {
+  const t = wallToast.value;
+  const [err, setErr] = useState('');
+  useEffect(() => setErr(''), [t?.id]);
+  if (!t || !me.value) return null;
+  const run = (fn: () => Promise<void>) =>
+    void fn()
+      .then(() => (wallToast.value = null))
+      .catch((e) => setErr(wallpaperError(e)));
+  return (
+    <div class="balloon wall-toast" role="status">
+      <b>
+        <img src={ui('image')} alt="" />
+        Wallpaper
+      </b>
+      {t.text}
+      {err && <div class="muted">{err}</div>}
+      <div class="row" style={{ gap: '4px', marginTop: '4px' }}>
+        {t.undo && (
+          <button class="btn" onClick={() => run(undoWallpaper)}>
+            Undo
+          </button>
+        )}
+        {t.vote && (
+          <button class="btn" title="Enough thumbs-downs change it back" onClick={() => run(voteWallpaper)}>
+            👎
+          </button>
+        )}
+        <button class="btn" onClick={() => openWin('display')}>
+          History...
+        </button>
+      </div>
+      <button class="x" aria-label="Close" onClick={() => (wallToast.value = null)}>
+        ✕
+      </button>
+    </div>
+  );
+}
+
 export function Desktop() {
   const [sel, setSel] = useState<string | null>(null);
   const [start, setStart] = useState(false);
+  const [ctx, setCtx] = useState<Ctx>(null);
+  const [labels, setLabels] = useState<Record<string, string>>(() => readJson(LABELS_KEY, {}));
+  const [order, setOrder] = useState<string[]>(() => readJson(ORDER_KEY, []));
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
   const active = activeWin.value;
   const status = !me.value ? '#999' : !connected.value ? '#e8261c' : myAway.value ? '#f0c000' : '#2fd12f';
+  const signedIn = !!me.value;
+  const label = (d: DeskIconDef) => labels[d.id] || d.label;
+  const icons = [...DESK_ICONS].sort((a, b) => {
+    const ia = order.indexOf(a.id);
+    const ib = order.indexOf(b.id);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+
+  const at = (x: number, y: number) => (x < 0 ? { x: 120, y: 120 } : { x, y });
+
+  const desktopMenu = (x: number, y: number) =>
+    setCtx({
+      ...at(x, y),
+      items: [
+        {
+          label: 'Arrange Icons by Name',
+          onClick: () => {
+            const next = [...DESK_ICONS].sort((a, b) => label(a).localeCompare(label(b))).map((d) => d.id);
+            setOrder(next);
+            writeJson(ORDER_KEY, next);
+          },
+        },
+        {
+          label: 'Refresh',
+          onClick: () => {
+            setNonce((n) => n + 1);
+            if (signedIn) void loadWallpaper().catch(() => undefined);
+          },
+        },
+        { sep: true },
+        {
+          label: 'New',
+          disabled: !signedIn,
+          items: [
+            { label: 'Instant Message...', onClick: () => openWin('buddylist') },
+            { label: 'Buddy...', onClick: () => openWin('addbuddy') },
+            { label: 'Chat Room...', onClick: () => openWin('newroom') },
+            { label: 'Away Message...', onClick: () => openWin('away') },
+          ],
+        },
+        { sep: true },
+        { label: 'Properties', onClick: () => openWin('display') },
+      ],
+    });
+
+  const iconMenu = (d: DeskIconDef) => (x: number, y: number) => {
+    if (x < 0) return setRenaming(d.id);
+    setCtx({
+      ...at(x, y),
+      title: label(d),
+      items: [
+        { label: 'Open', onClick: d.open },
+        { sep: true },
+        { label: 'Rename', onClick: () => setRenaming(d.id) },
+        { label: 'Properties', onClick: () => openWin('alert', { title: `${label(d)} Properties`, text: d.about }, { key: `alert:props:${d.id}` }) },
+      ],
+    });
+  };
+
+  const taskMenu = (w: Win) => (x: number, y: number) =>
+    setCtx({
+      ...at(x, y),
+      title: REGISTRY[w.kind].title(w),
+      items: [
+        { label: 'Restore', disabled: !w.min && !w.max, onClick: () => (w.max ? toggleMax(w.id) : focusWin(w.id)) },
+        { label: 'Minimize', disabled: w.min || REGISTRY[w.kind].minimizable === false, onClick: () => minimizeWin(w.id) },
+        { label: 'Maximize', disabled: w.max || REGISTRY[w.kind].resizable === false, onClick: () => toggleMax(w.id) },
+        { sep: true },
+        { label: 'Close', onClick: () => closeWin(w.id) },
+      ],
+    });
+
+  const trayMenu = (x: number, y: number) =>
+    setCtx({
+      x,
+      y: y - 120,
+      title: 'MOL',
+      items: signedIn
+        ? [
+            { label: 'Open Buddy List', onClick: () => openWin('buddylist') },
+            myAway.value ? { label: "I'm Back", onClick: () => setAway(null) } : { label: 'Away...', onClick: () => openWin('away') },
+            { sep: true },
+            { label: 'Sign Off', onClick: () => void signOff() },
+          ]
+        : [{ label: 'Sign On...', onClick: () => openWin('signon') }],
+    });
+  const trayLp = useLongPress(trayMenu);
+  const deskLp = useLongPress((x, y) => desktopMenu(x, y));
+
+  const onRenamed = (id: string) => (v: string | null) => {
+    setRenaming(null);
+    if (v === null) return;
+    const next = { ...labels };
+    const def = DESK_ICONS.find((d) => d.id === id)!;
+    if (!v.trim() || v.trim() === def.label) delete next[id];
+    else next[id] = v.trim();
+    setLabels(next);
+    writeJson(LABELS_KEY, next);
+  };
 
   return (
     <>
-      <div class="desktop" onPointerDown={(e) => e.target === e.currentTarget && setSel(null)}>
+      <div
+        class="desktop"
+        key={`desk-${nonce}`}
+        style={wallpaperStyle(wallLook.value)}
+        onPointerDown={(e) => {
+          if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains('desk-icons')) return;
+          setSel(null);
+          deskLp.onPointerDown(e as unknown as PointerEvent);
+        }}
+        onPointerUp={deskLp.onPointerUp}
+        onPointerCancel={deskLp.onPointerCancel}
+        onPointerMove={deskLp.onPointerMove as (e: unknown) => void}
+        onContextMenu={(e) => {
+          const el = e.target as HTMLElement;
+          if (el !== e.currentTarget && !el.classList.contains('desk-icons')) return;
+          e.preventDefault();
+          desktopMenu(e.clientX, e.clientY);
+        }}
+      >
         <div class="desk-icons">
-          {DESK_ICONS.map((d) => (
-            <button
+          {icons.map((d) => (
+            <DeskIcon
               key={d.id}
-              class={`desk-icon ${sel === d.id ? 'selected' : ''}`}
-              data-desk={d.id}
-              onClick={(e) => {
-                setSel(d.id);
-                if ((e as unknown as PointerEvent).pointerType === 'touch') d.open();
-              }}
-              onDblClick={d.open}
-              onKeyDown={(e) => e.key === 'Enter' && d.open()}
-            >
-              <img src={d.img} alt="" draggable={false} />
-              <span>{d.label}</span>
-            </button>
+              d={d}
+              label={label(d)}
+              selected={sel === d.id}
+              renaming={renaming === d.id}
+              onSelect={() => setSel(d.id)}
+              onMenu={iconMenu(d)}
+              onRenamed={onRenamed(d.id)}
+            />
           ))}
         </div>
         {wins.value.map((w) => {
@@ -175,28 +451,21 @@ export function Desktop() {
           start
         </button>
         <div class="task-buttons">
-          {wins.value.map((w) => {
-            const def = REGISTRY[w.kind];
-            const isActive = active?.id === w.id;
-            return (
-              <button
-                key={w.id}
-                class={`task-btn ${isActive ? 'active' : ''} ${w.flash ? 'flash' : ''}`}
-                title={def.title(w)}
-                onClick={() => (isActive ? minimizeWin(w.id) : focusWin(w.id))}
-              >
-                <img src={def.icon(w)} alt="" />
-                <span>{def.title(w)}</span>
-              </button>
-            );
-          })}
+          {wins.value.map((w) => (
+            <TaskButton key={w.id} w={w} active={active?.id === w.id} onMenu={taskMenu(w)} />
+          ))}
         </div>
         <div class="tray">
           <button
             class="status-dot"
             style={{ '--dot': status } as Record<string, string>}
             title={me.value ? `MOL: ${connected.value ? (myAway.value ? 'Away' : 'Online') : 'Reconnecting...'}` : 'MOL: Signed off'}
-            onClick={openMol}
+            {...trayLp}
+            onClick={() => !trayLp.wasLong() && openMol()}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              trayMenu(e.clientX, e.clientY);
+            }}
           >
             <img src="/app-icons/mol-icon-32.png" alt="MOL status" />
           </button>
@@ -207,7 +476,9 @@ export function Desktop() {
         </div>
       </div>
       {start && <StartMenu onClose={() => setStart(false)} />}
+      {ctx && <ActionMenu at={{ x: ctx.x, y: Math.max(4, ctx.y) }} title={ctx.title} items={ctx.items} onClose={() => setCtx(null)} />}
       <div class="balloons">
+        <WallToast />
         {balloons.value.map((b) => (
           <div
             class="balloon"

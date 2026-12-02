@@ -503,6 +503,73 @@ describe('shared library', () => {
   });
 });
 
+describe('shared desktop wallpaper', () => {
+  const night = { source: 'builtin:night', position: 'fill', color: '#000040' };
+
+  it('broadcasts a change live to everyone and enforces the per-person cooldown', async () => {
+    const bws = await connect(bob);
+    const got: any[] = [];
+    bws.on('message', (d) => got.push(JSON.parse(String(d))));
+    const r = await alice.req('PUT', '/api/wallpaper', night);
+    expect(r.status).toBe(200);
+    expect(r.body.current).toMatchObject({ ...night, changedBy: alice.id, action: 'changed' });
+    await waitFor(() => got.some((m) => m.t === 'wallpaper'));
+    expect(got.find((m) => m.t === 'wallpaper')).toMatchObject({ by: alice.id, action: 'changed', state: { current: { source: 'builtin:night' } } });
+    bws.close();
+
+    const again = await alice.req('PUT', '/api/wallpaper', { ...night, source: 'builtin:dunes' });
+    expect(again.status).toBe(429);
+    expect(again.body.retryAt).toBeGreaterThan(Date.now() + 4 * 60_000);
+    expect((await bob.req('PUT', '/api/wallpaper', { ...night, source: 'builtin:bogus' })).status).toBe(400);
+    expect((await bob.req('POST', '/api/wallpaper/undo')).status).toBe(403);
+    const undo = await alice.req('POST', '/api/wallpaper/undo');
+    expect(undo.body.current).toMatchObject({ source: 'builtin:hills', action: 'undone' });
+
+    expect((await alice.req('PUT', '/api/admin/wallpaper', { cooldownMin: 0 })).status).toBe(403);
+    expect((await admin.req('PUT', '/api/admin/wallpaper', { cooldownMin: 0 })).body.cooldownMin).toBe(0);
+    expect((await alice.req('PUT', '/api/wallpaper', { ...night, source: 'builtin:dunes' })).status).toBe(200);
+  });
+
+  it('only accepts shared library pictures and keeps a history to restore from', async () => {
+    const pic = await bob.req('POST', '/api/library?kind=picture&name=Sunset', undefined, Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'));
+    const priv = await bob.req('POST', '/api/library?kind=picture&name=Mine&shared=0', undefined, Buffer.from('47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b', 'hex'));
+    expect((await carol.req('PUT', '/api/wallpaper', { ...night, source: `lib:${priv.body.id}` })).status).toBe(400);
+    expect((await carol.req('PUT', '/api/wallpaper', { ...night, source: `lib:${pic.body.id}`, position: 'tile' })).status).toBe(200);
+    const st = (await alice.req('GET', '/api/wallpaper')).body;
+    expect(st.history.map((h: { source: string }) => h.source).slice(0, 4)).toEqual([`lib:${pic.body.id}`, 'builtin:dunes', 'builtin:hills', 'builtin:night']);
+    const nightEntry = st.history.find((h: { source: string }) => h.source === 'builtin:night');
+    const restored = await bob.req('POST', `/api/wallpaper/restore/${nightEntry.id}`);
+    expect(restored.body.current).toMatchObject({ source: 'builtin:night', changedBy: bob.id, action: 'restored' });
+  });
+
+  it('lets the admin lock it', async () => {
+    expect((await admin.req('PUT', '/api/admin/wallpaper', { locked: true })).body.locked).toBe(true);
+    expect((await alice.req('PUT', '/api/wallpaper', night)).body.error).toBe('wallpaper_locked');
+    expect((await alice.req('POST', '/api/wallpaper/vote')).status).toBe(423);
+    expect((await alice.req('GET', '/api/wallpaper')).body.locked).toBe(true);
+    const a = await admin.req('PUT', '/api/wallpaper', { ...night, source: 'builtin:ocean' });
+    expect(a.body.current).toMatchObject({ source: 'builtin:ocean', action: 'admin' });
+    await admin.req('PUT', '/api/admin/wallpaper', { locked: false });
+  });
+
+  it('reverts to the previous wallpaper after enough thumbs-down votes', async () => {
+    await admin.req('PUT', '/api/admin/wallpaper', { threshold: 2 });
+    const sockets = await Promise.all([alice, bob, carol].map(connect));
+    const got: any[] = [];
+    sockets[2].on('message', (d) => got.push(JSON.parse(String(d))));
+    expect((await alice.req('PUT', '/api/wallpaper', { ...night, source: 'builtin:autumn' })).status).toBe(200);
+    expect((await alice.req('POST', '/api/wallpaper/vote')).body.error).toBe('own_wallpaper');
+    const one = await bob.req('POST', '/api/wallpaper/vote');
+    expect(one.body).toMatchObject({ votes: 1, threshold: 2, current: { source: 'builtin:autumn' } });
+    expect((await bob.req('POST', '/api/wallpaper/vote')).body.votes).toBe(1);
+    const two = await carol.req('POST', '/api/wallpaper/vote');
+    expect(two.body.current).toMatchObject({ source: 'builtin:ocean', action: 'reverted', changedBy: null });
+    expect(two.body.votes).toBe(0);
+    await waitFor(() => got.some((m) => m.t === 'wallpaper' && m.action === 'reverted'));
+    for (const s of sockets) s.close();
+  });
+});
+
 describe('files, admin and storage', () => {
   it('stores encrypted file blocks for members only', async () => {
     const im: Conversation = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;

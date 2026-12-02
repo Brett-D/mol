@@ -17,6 +17,7 @@ import {
   Prefs,
   ProfileWindow,
 } from './windows/Dialogs.tsx';
+import { DisplayProperties } from './windows/Display.tsx';
 import { About, Chats, MyComputer, ReadMe, RecycleBin } from './windows/Flavor.tsx';
 import { RoomLinkWindow } from './windows/RoomLink.tsx';
 import { SignOn } from './windows/SignOn.tsx';
@@ -78,5 +79,6 @@ export const REGISTRY: Record<WinKind, WinDef> = {
   password: { component: PasswordWindow, title: (w) => (w.props.recovery ? 'New Recovery Code' : 'Change Password'), icon: () => ui('setup'), ...fixed },
   chats: { component: Chats, title: () => 'My Chats', phoneTitle: () => 'Chats', icon: () => ui('chat') },
   roomlink: { component: RoomLinkWindow, title: () => 'Chat Room Invite Link', phoneTitle: () => 'Invite link', icon: () => ui('link') },
+  display: { component: DisplayProperties, title: () => 'Display Properties', phoneTitle: () => 'Wallpaper', icon: () => ui('image'), ...fixed },
   about: { component: About, title: () => 'About MOL', icon: () => APP_ICON, ...fixed, minimizable: false },
 };

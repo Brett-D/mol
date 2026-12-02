@@ -1,40 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PublicUser } from '@mol/shared/protocol';
 import { errorText } from '../../lib/api.ts';
-import { openIM, setBlocked, unreadCount } from '../../state/chat.ts';
+import { addSystemLine, openIM, setBlocked, unreadCount, warnUser } from '../../state/chat.ts';
+import { sendFilesTo } from './Conversation.tsx';
 import { Chats } from './Flavor.tsx';
 import { signOff } from '../../state/session.ts';
 import { blocks, conversations, invites, me, mode, myAway, setMode, users, vault } from '../../state/store.ts';
 import { updateVault } from '../../state/vault.ts';
 import { openWin } from '../../state/windows.ts';
-import { ActionMenu, BuddyIcon, isPhone, type MenuItem, MenuBar, ui } from '../components/common.tsx';
+import { ActionMenu, BuddyIcon, isPhone, type MenuItem, MenuBar, ui, useLongPress } from '../components/common.tsx';
 
 export function idleText(since: number | null): string {
   if (!since) return '';
   const m = Math.floor((Date.now() - since) / 60000);
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`;
-}
-
-function useLongPress(onLong: (x: number, y: number) => void) {
-  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fired = useRef(false);
-  return {
-    onPointerDown: (e: PointerEvent) => {
-      if (e.pointerType === 'mouse') return;
-      fired.current = false;
-      const { clientX, clientY } = e;
-      t.current = setTimeout(() => {
-        fired.current = true;
-        onLong(clientX, clientY);
-      }, 500);
-    },
-    onPointerUp: () => t.current && clearTimeout(t.current),
-    onPointerCancel: () => t.current && clearTimeout(t.current),
-    onPointerMove: (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 6 && t.current) clearTimeout(t.current);
-    },
-    wasLong: () => fired.current,
-  };
 }
 
 export function myMolMenu(): MenuItem[] {
@@ -74,13 +53,41 @@ function BuddyRow({
   const idle = !!p.idleSince;
   const blocked = blocks.value.has(u.id);
   const open = () => void openIM(u.id).catch((e) => openWin('alert', { title: 'MOL', text: errorText(e) }, { key: `alert:${Date.now()}` }));
+  const alertErr = (e: unknown) => openWin('alert', { title: 'MOL', text: errorText(e) }, { key: `alert:${Date.now()}` });
+  const sendFile = () => {
+    // Open the picker straight from the click so the browser allows it, then open the IM and send.
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.onchange = () => {
+      const files = input.files ? [...input.files] : [];
+      if (files.length) void openIM(u.id).then((c) => sendFilesTo(c.id, files, false)).catch(alertErr);
+    };
+    input.click();
+  };
+  const warn = async (anonymous: boolean) => {
+    try {
+      const level = await warnUser(u.id, anonymous);
+      const c = [...conversations.value.values()].find((x) => x.type === 'im' && x.members.includes(u.id));
+      if (c) addSystemLine(c.id, `You warned ${u.screenName}${anonymous ? ' anonymously' : ''}. Their warning level is now ${level}%.`);
+      else openWin('alert', { title: 'MOL', text: `You warned ${u.screenName}. Their warning level is now ${level}%.` }, { key: `alert:${Date.now()}` });
+    } catch (e) {
+      alertErr(e);
+    }
+  };
+  const inList = vault.value.groups.some((g) => g.ids.includes(u.id));
   const items: MenuItem[] = [
     { label: 'Send Instant Message', onClick: open },
+    { label: 'Send File...', disabled: blocked, onClick: sendFile },
     { label: 'Get Info', onClick: () => openWin('info', { userId: u.id }, { key: `info:${u.id}` }) },
     { label: 'Invite to Chat...', onClick: () => openWin('newroom', { inviteId: u.id }) },
     { sep: true },
+    { label: 'Warn', onClick: () => void warn(false) },
+    { label: 'Warn anonymously', onClick: () => void warn(true) },
+    { label: blocked ? 'Unblock' : 'Block', onClick: () => void setBlocked(u.id, !blocked) },
+    { sep: true },
     ...vault.value.groups.map((g) => ({
-      label: `Move to "${g.name}"`,
+      label: `${inList ? 'Move' : 'Add'} to "${g.name}"`,
       hidden: g.ids.includes(u.id),
       onClick: () =>
         updateVault((v) => {
@@ -91,13 +98,13 @@ function BuddyRow({
     })),
     {
       label: 'Remove from Buddy List',
+      hidden: !inList,
       onClick: () =>
         updateVault((v) => {
           v.groups.forEach((x) => (x.ids = x.ids.filter((id) => id !== u.id)));
           return v;
         }),
     },
-    { label: blocked ? 'Unblock' : 'Block', onClick: () => void setBlocked(u.id, !blocked) },
   ];
   return (
     <>

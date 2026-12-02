@@ -35,6 +35,7 @@ import {
 } from './chat.ts';
 import { connected, conversations, getIdentity, idleSince, me, resetState, setIdentity, showBalloon, signOnStage } from './store.ts';
 import { flushVault, loadVault, resetVaultState, VaultLockedError } from './vault.ts';
+import { loadWallpaper } from './wallpaper.ts';
 import { closeAll, openWin } from './windows.ts';
 
 let socket: Socket | null = null;
@@ -226,6 +227,7 @@ async function start(m: Me, identity: Identity, remember: boolean, fresh: boolea
       .catch(() => undefined);
   void refreshMyJoins().then(finishPendingJoin);
   void processJoinRequests();
+  void loadWallpaper().catch(() => undefined);
   void flushVault().catch(() => undefined);
   sound('door-open');
   setTimeout(() => sound('welcome'), 700);
@@ -239,6 +241,7 @@ function connect(): void {
       sendStatus();
       void processJoinRequests();
       void refreshUsers().catch(() => undefined);
+      void loadWallpaper().catch(() => undefined);
       void refreshConversations()
         .then(() => syncMissed())
         .catch(() => undefined);

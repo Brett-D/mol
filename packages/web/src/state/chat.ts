@@ -47,6 +47,7 @@ import {
   vault,
 } from './store.ts';
 import { pinnedSignPk, reconcileUsers } from './vault.ts';
+import { handleWallpaperMsg } from './wallpaper.ts';
 import { activeWin, findWin, flashWin, openWin, closeKey } from './windows.ts';
 
 const epochKeys = new Map<string, Uint8Array>();
@@ -528,6 +529,9 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
     case 'join-request':
       void processJoinRequests();
       break;
+    case 'wallpaper':
+      handleWallpaperMsg(msg);
+      break;
     case 'warned':
       if (me.value) me.value = { ...me.value, warning: msg.level };
       sound('warn');
@@ -548,12 +552,13 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
 
 // ---- Actions ----
 
-export async function openIM(userId: string): Promise<void> {
+export async function openIM(userId: string): Promise<Conversation> {
   const c = await post<Conversation>('/api/conversations/im', { userId });
   const next = new Map(conversations.value);
   next.set(c.id, c);
   conversations.value = next;
   openWin('im', { convId: c.id }, { key: convWindowKey(c) });
+  return c;
 }
 
 export async function createRoom(name: string): Promise<Conversation> {

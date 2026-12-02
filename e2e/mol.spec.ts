@@ -344,7 +344,7 @@ test('warn and block work like the classic service', async () => {
   await max.locator('.task-btn', { hasText: 'Instant Message' }).click();
   const bobIm = await imWindow(bob);
   await bobIm.getByRole('button', { name: /Warn/ }).click();
-  await bob.getByRole('button', { name: 'Warn Max Admin', exact: true }).click();
+  await bob.getByRole('menuitem', { name: 'Warn Max Admin', exact: true }).click();
   const alert = max.locator('[data-win=alert]');
   await expect(alert).toContainText('You have been warned by Bob Dobbs');
   await expect(alert).toContainText('10%');
@@ -359,6 +359,67 @@ test('warn and block work like the classic service', async () => {
   await expect(maxIm.locator('.failed')).toContainText('not available');
   await bobIm.getByRole('button', { name: 'Unblock' }).click();
   await expect(win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]')).toBeVisible();
+});
+
+test('right-click menus and the shared desktop wallpaper', async () => {
+  const menu = (p: Page) => p.locator('.ctx-menu');
+  await max.locator('.desktop').click({ button: 'right', position: { x: 40, y: 650 } });
+  await expect(menu(max).getByRole('menuitem', { name: 'Arrange Icons by Name' })).toBeVisible();
+  await menu(max).getByRole('menuitem', { name: 'New' }).hover();
+  await expect(menu(max).getByRole('menuitem', { name: 'Chat Room...' })).toBeVisible();
+  await menu(max).getByRole('menuitem', { name: 'Properties' }).click();
+  const disp = win(max, 'display');
+  await expect(disp).toBeVisible();
+  await disp.getByLabel('Background', { exact: true }).selectOption('builtin:night');
+  await disp.getByRole('button', { name: 'Apply' }).click();
+  await expect(disp).toContainText('Everyone on MOL now sees this wallpaper.');
+  await expect(bob.locator('.desktop')).toHaveCSS('background-image', /night\.svg/);
+  await expect(bob.locator('.wall-toast')).toContainText('Max Admin changed the wallpaper.');
+  await bob.locator('.wall-toast').getByRole('button', { name: '👎' }).click();
+  await expect(bob.locator('.desktop')).toHaveCSS('background-image', /night\.svg/);
+  await disp.getByRole('button', { name: 'Cancel' }).click();
+
+  await bob.locator('.desktop').click({ button: 'right', position: { x: 40, y: 650 } });
+  await menu(bob).getByRole('menuitem', { name: 'Properties' }).click();
+  const bd = win(bob, 'display');
+  await expect(bd).toContainText(/1 of \d votes/);
+  await bd.getByLabel('Background', { exact: true }).selectOption('builtin:ocean');
+  await bd.getByRole('button', { name: 'Apply' }).click();
+  await expect(max.locator('.desktop')).toHaveCSS('background-image', /ocean\.svg/);
+  await bd.getByLabel('Background', { exact: true }).selectOption('builtin:dunes');
+  await bd.getByRole('button', { name: 'Apply' }).click();
+  await expect(bd).toContainText('You changed the wallpaper recently');
+  await expect(max.locator('.wall-toast')).toContainText('Bob Dobbs changed the wallpaper.');
+  await max.locator('.wall-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(bob.locator('.desktop')).toHaveCSS('background-image', /night\.svg/);
+  await bd.getByRole('button', { name: 'History' }).click();
+  await expect(bd.locator('.wall-history tbody tr')).toHaveCount(3);
+
+  await max.getByRole('button', { name: 'Start' }).click();
+  await max.getByRole('button', { name: 'MOL Admin' }).click();
+  const admin = win(max, 'admin');
+  await admin.getByRole('button', { name: 'Wallpaper' }).click();
+  await admin.getByLabel(/Lock the wallpaper/).check();
+  await bd.getByRole('button', { name: 'Desktop' }).click();
+  await expect(bd.locator('.locked-note')).toContainText('Locked by admin');
+  await admin.getByLabel(/Lock the wallpaper/).uncheck();
+  await expect(bd.locator('.locked-note')).toHaveCount(0);
+  await admin.locator('button.btn', { hasText: 'Close' }).click();
+
+  await bob.locator('.task-btn', { hasText: 'Display Properties' }).click({ button: 'right' });
+  await menu(bob).getByRole('menuitem', { name: 'Close' }).click();
+  await expect(bd).toHaveCount(0);
+
+  await win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]').click({ button: 'right' });
+  await expect(menu(max).getByRole('menuitem', { name: 'Send File...' })).toBeVisible();
+  await expect(menu(max).getByRole('menuitem', { name: 'Warn', exact: true })).toBeVisible();
+  await max.keyboard.press('Escape');
+
+  await max.locator('[data-desk="readme"]').click({ button: 'right' });
+  await menu(max).getByRole('menuitem', { name: 'Rename' }).click();
+  await max.getByLabel('Rename').fill('My Notes');
+  await max.getByLabel('Rename').press('Enter');
+  await expect(max.locator('[data-desk="readme"]')).toContainText('My Notes');
 });
 
 test('MOL Messenger mode is touch friendly and can switch back', async () => {

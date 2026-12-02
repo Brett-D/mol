@@ -2073,8 +2073,72 @@ WALLPAPER = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" p
 """
 
 
+EXTRA_WALLPAPERS = {
+    "dunes": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a5a"/><stop offset="0.5" stop-color="#ffcf7a"/><stop offset="1" stop-color="#ffe9b0"/></linearGradient>
+    <linearGradient id="d1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8a24a"/><stop offset="1" stop-color="#b8692a"/></linearGradient>
+    <linearGradient id="d2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2bd6a"/><stop offset="1" stop-color="#d0843a"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#s)"/>
+  <circle cx="1150" cy="420" r="110" fill="#fff4c8" opacity="0.9"/>
+  <path d="M0 700 C 300 560, 600 640, 900 600 S 1400 520, 1600 610 L1600 1000 L0 1000 Z" fill="url(#d2)"/>
+  <path d="M0 820 C 250 720, 700 760, 1000 820 S 1450 760, 1600 800 L1600 1000 L0 1000 Z" fill="url(#d1)"/>
+</svg>
+""",
+    "night": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050a2a"/><stop offset="0.7" stop-color="#1b2a6b"/><stop offset="1" stop-color="#3b4a9b"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#n)"/>
+  <g fill="#fff">
+    <circle cx="120" cy="90" r="2"/><circle cx="300" cy="200" r="1.5"/><circle cx="520" cy="80" r="2.2"/><circle cx="700" cy="260" r="1.4"/>
+    <circle cx="880" cy="120" r="1.8"/><circle cx="1050" cy="60" r="2.4"/><circle cx="1250" cy="210" r="1.6"/><circle cx="1450" cy="110" r="2"/>
+    <circle cx="200" cy="380" r="1.3"/><circle cx="640" cy="420" r="1.6"/><circle cx="1180" cy="400" r="1.2"/><circle cx="1500" cy="330" r="1.7"/>
+  </g>
+  <circle cx="1300" cy="230" r="70" fill="#f5f0c8"/><circle cx="1330" cy="210" r="70" fill="#0b1440"/>
+  <path d="M0 820 L180 700 L330 790 L520 640 L700 780 L900 690 L1100 800 L1300 670 L1600 790 L1600 1000 L0 1000 Z" fill="#0a1030"/>
+</svg>
+""",
+    "ocean": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4fb0ff"/><stop offset="1" stop-color="#cdeaff"/></linearGradient>
+    <linearGradient id="se" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a8fd0"/><stop offset="1" stop-color="#05406e"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sk)"/>
+  <rect y="560" width="1600" height="440" fill="url(#se)"/>
+  <g fill="none" stroke="#bfe6ff" stroke-width="4" opacity="0.6">
+    <path d="M0 640 q 40 -14 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0"/>
+    <path d="M0 760 q 50 -16 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0"/>
+  </g>
+  <path d="M1100 560 C 1180 500, 1260 500, 1340 560 Z" fill="#3d7a3a"/>
+  <rect x="1215" y="430" width="10" height="110" fill="#7a4a1a"/>
+  <path d="M1220 440 C 1180 420, 1150 440, 1130 470 M1220 440 C 1260 410, 1300 430, 1310 460 M1220 440 C 1210 400, 1230 380, 1260 380" stroke="#2f8a2a" stroke-width="16" fill="none" stroke-linecap="round"/>
+</svg>
+""",
+    "autumn": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb2e8"/><stop offset="1" stop-color="#e8f0f8"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#a)"/>
+  <path d="M0 720 C 300 620, 600 660, 900 700 S 1400 680, 1600 640 L1600 1000 L0 1000 Z" fill="#c9762a"/>
+  <path d="M0 820 C 350 760, 800 800, 1100 840 S 1450 800, 1600 820 L1600 1000 L0 1000 Z" fill="#a14f1a"/>
+  <g>
+    <rect x="300" y="560" width="18" height="150" fill="#5a3214"/><circle cx="309" cy="540" r="80" fill="#e0581a"/><circle cx="260" cy="580" r="50" fill="#f0a020"/>
+    <rect x="1200" y="520" width="20" height="170" fill="#5a3214"/><circle cx="1210" cy="500" r="95" fill="#d23a1a"/><circle cx="1270" cy="540" r="55" fill="#f0c030"/>
+  </g>
+</svg>
+""",
+}
+
+
 def make_wallpaper_and_icons():
     (PUB / "wallpaper.svg").write_text(WALLPAPER)
+    walls = PUB / "wallpapers"
+    walls.mkdir(parents=True, exist_ok=True)
+    (walls / "hills.svg").write_text(WALLPAPER)
+    for name, svg in EXTRA_WALLPAPERS.items():
+        (walls / f"{name}.svg").write_text(svg)
     icons_src = ROOT / "assets" / "icons"
     dst = PUB / "app-icons"
     dst.mkdir(parents=True, exist_ok=True)

@@ -62,6 +62,7 @@ rule out a man-in-the-middle.
 - Typing indicators and presence.
 
 - **The MOL Library**: icons, pictures/GIFs and sounds people upload to share (or keep as "Only me") are stored readable by the server, like buddy icons. The upload screens say so. Photos are re-encoded in the browser and JPEG metadata is stripped on the server, so GPS/EXIF data isn't shared. Pictures you send *inside* an IM are still end-to-end encrypted.
+- **The shared desktop wallpaper**: which wallpaper is showing, who changed it and when (the last 50 changes), and thumbs-down votes are stored readable by the server and shown to everyone. Uploaded wallpapers are shared library pictures.
 
 Your buddy list, groups, saved away messages and preferences (including which sounds you picked) are stored in an **encrypted vault**. If the vault ever fails to decrypt, MOL stops signing in rather than starting over with an empty list, so a tampered vault can't silently reset your trusted keys.
 

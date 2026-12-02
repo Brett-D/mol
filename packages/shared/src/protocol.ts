@@ -229,6 +229,41 @@ export interface RoomLink {
   expiresAt: number;
 }
 
+export const WALLPAPER_BUILTINS = ['hills', 'dunes', 'night', 'ocean', 'autumn', 'mol'] as const;
+export const WallpaperPositions = ['center', 'tile', 'stretch', 'fill'] as const;
+export const WallpaperBody = z.object({
+  /** 'builtin:<name>', 'lib:<library id>' or 'none' (solid colour). */
+  source: z.string().max(80).regex(/^(none|builtin:[a-z]+|lib:[A-Za-z0-9_-]{8,64})$/),
+  position: z.enum(WallpaperPositions),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
+export const AdminWallpaperBody = z.object({
+  locked: z.boolean().optional(),
+  cooldownMin: z.number().int().min(0).max(1440).optional(),
+  threshold: z.number().int().min(1).max(100).optional(),
+});
+
+export interface WallpaperEntry {
+  id: number;
+  source: string;
+  position: (typeof WallpaperPositions)[number];
+  color: string;
+  changedBy: string | null;
+  action: 'changed' | 'restored' | 'undone' | 'reverted' | 'admin';
+  createdAt: number;
+}
+
+export interface WallpaperState {
+  current: WallpaperEntry | null;
+  votes: number;
+  /** Thumbs-downs needed right now (the setting, or a majority of people online if that is smaller). */
+  threshold: number;
+  /** The admin's configured number of thumbs-downs. */
+  voteSetting: number;
+  locked: boolean;
+  cooldownMin: number;
+}
+
 export interface UploadTarget {
   kind: 'local' | 'blob';
   /** Base URL. For blob: SAS URL of the blob; for local: /api/files/:id/blocks */
@@ -246,6 +281,7 @@ export type ServerWsMsg =
   | { t: 'conv-gone'; convId: string }
   | { t: 'invite'; invite: RoomInvite }
   | { t: 'join-request'; convId: string }
+  | { t: 'wallpaper'; state: WallpaperState; by: string | null; action: WallpaperEntry['action'] | 'voted' | 'settings' }
   | { t: 'warned'; level: number; by: string | null }
   | { t: 'kicked'; until: number }
   | { t: 'error'; code: string };

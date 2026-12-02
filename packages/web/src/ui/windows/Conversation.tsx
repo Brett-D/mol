@@ -44,6 +44,7 @@ import {
   SmileyPicker,
   ui,
   useClose,
+  useLongPress,
   useOutsideClose,
   useWin,
 } from '../components/common.tsx';
@@ -151,7 +152,7 @@ function Line({ m, room }: { m: ChatMsg; room: boolean }) {
   const ts = vault.value.prefs.timestamps ? <span class="ts">({fmtTime(m.createdAt)})</span> : null;
   const showIcon = room || isPhone();
   return (
-    <div class={`line ${m.pending ? 'pending' : ''} ${showIcon ? 'with-icon' : ''}`} data-msg={m.id}>
+    <div class={`line ${m.pending ? 'pending' : ''} ${showIcon ? 'with-icon' : ''}`} data-msg={m.id} data-sender={m.senderId}>
       {showIcon && <BuddyIcon class="msg-icon" user={users.value.get(m.senderId)} />}
       {ts}
       <span class={`who ${mine ? 'me' : 'them'}`}>
@@ -199,18 +200,121 @@ function Transcript({ convId, room }: { convId: string; room: boolean }) {
     }
   };
 
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[]; title?: string } | null>(null);
+  const openMenu = (x: number, y: number, target: EventTarget | null) => {
+    const line = (target as HTMLElement | null)?.closest?.('.line') as HTMLElement | null;
+    const myId = me.value?.id;
+    let who = line?.dataset.sender;
+    if (!who || who === myId) {
+      const c = conversations.value.get(convId);
+      who = !room && c ? c.members.find((m) => m !== myId) : undefined;
+    }
+    const selected = window.getSelection()?.toString() ?? '';
+    const copyText = selected || line?.innerText || '';
+    const blocked = !!who && blocks.value.has(who);
+    const warn = async (anonymous: boolean) => {
+      if (!who) return;
+      try {
+        const level = await warnUser(who, anonymous);
+        addSystemLine(convId, `You warned ${userName(who)}${anonymous ? ' anonymously' : ''}. Their warning level is now ${level}%.`);
+      } catch (e) {
+        addSystemLine(convId, errorText(e));
+      }
+    };
+    setMenu({
+      x,
+      y,
+      title: who ? userName(who) : undefined,
+      items: [
+        { label: 'Copy', disabled: !copyText, onClick: () => void navigator.clipboard?.writeText(copyText).catch(() => undefined) },
+        {
+          label: 'Select All',
+          onClick: () => {
+            const r = document.createRange();
+            r.selectNodeContents(ref.current!);
+            const s = window.getSelection();
+            s?.removeAllRanges();
+            s?.addRange(r);
+          },
+        },
+        { sep: true, hidden: !who },
+        { label: 'Get Info', hidden: !who, onClick: () => who && openWin('info', { userId: who }, { key: `info:${who}` }) },
+        { label: 'Warn', hidden: !who, onClick: () => void warn(false) },
+        { label: 'Warn anonymously', hidden: !who, onClick: () => void warn(true) },
+        {
+          label: blocked ? 'Unblock' : 'Block',
+          hidden: !who,
+          onClick: () => {
+            if (!who) return;
+            if (!blocked && !confirm(`Block ${userName(who)}? They won't be able to see you online or send you IMs.`)) return;
+            void setBlocked(who, !blocked)
+              .then(() => addSystemLine(convId, `${userName(who!)} is ${blocked ? 'no longer' : 'now'} blocked.`))
+              .catch((e) => addSystemLine(convId, errorText(e)));
+          },
+        },
+      ],
+    });
+  };
+  const lp = useLongPress((x, y) => openMenu(x, y, document.elementFromPoint(x, y)));
+
   return (
-    <div class="transcript" ref={ref} onScroll={() => void onScroll()} role="log" aria-live="polite">
+    <>
+    <div
+      class="transcript"
+      ref={ref}
+      onScroll={() => void onScroll()}
+      role="log"
+      aria-live="polite"
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest('a')) return;
+        e.preventDefault();
+        openMenu(e.clientX, e.clientY, e.target);
+      }}
+      onPointerDown={lp.onPointerDown}
+      onPointerUp={lp.onPointerUp}
+      onPointerCancel={lp.onPointerCancel}
+      onPointerMove={lp.onPointerMove}
+    >
       {loading && <div class="sys">Loading older messages...</div>}
       {msgs.map((m) => (
         <Line key={m.id} m={m} room={room} />
       ))}
     </div>
+    {menu && <ActionMenu at={menu} title={menu.title} items={menu.items} onClose={() => setMenu(null)} />}
+    </>
   );
 }
 
 // ---------------------------------------------------------------- composer
 
+type UploadEntry = { name: string; pct: number };
+
+/** Encrypts and sends files into a conversation (used by the composer and the buddy list's Send File). */
+export async function sendFilesTo(
+  convId: string,
+  files: FileList | File[],
+  asPicture: boolean,
+  hooks: { start?: (e: UploadEntry) => void; progress?: (e: UploadEntry, pct: number) => void; done?: (e: UploadEntry) => void } = {},
+): Promise<void> {
+  for (const f of Array.from(files)) {
+    const entry = { name: f.name, pct: 0 };
+    hooks.start?.(entry);
+    try {
+      const prepared = asPicture || isImage(f) ? await prepareImage(f) : { blob: f, name: f.name, mime: f.type || 'application/octet-stream' };
+      const ref = await uploadEncrypted(
+        convId,
+        prepared.blob,
+        { name: prepared.name, mime: prepared.mime, thumb: 'thumb' in prepared ? prepared.thumb : undefined, w: 'w' in prepared ? prepared.w : undefined, h: 'h' in prepared ? prepared.h : undefined },
+        (d, t) => hooks.progress?.(entry, t ? d / t : 1),
+      );
+      await sendContent(convId, { v: 1, type: 'file', file: ref });
+    } catch (e) {
+      addSystemLine(convId, `Could not send ${f.name}: ${errorText(e)}`);
+    } finally {
+      hooks.done?.(entry);
+    }
+  }
+}
 /** Shared pictures and GIFs that everyone on MOL uploaded. Sending one still goes end-to-end encrypted. */
 function LibraryPicker({ onSend, onClose }: { onSend: (file: File) => void; onClose: () => void }) {
   const ref = useOutsideClose(true, onClose);
@@ -324,26 +428,12 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
     await sendText(convId, rich).catch(() => undefined);
   };
 
-  const sendFiles = async (files: FileList | File[], asPicture: boolean) => {
-    for (const f of Array.from(files)) {
-      const entry = { name: f.name, pct: 0 };
-      setUploads((u) => [...u, entry]);
-      try {
-        const prepared = asPicture || isImage(f) ? await prepareImage(f) : { blob: f, name: f.name, mime: f.type || 'application/octet-stream' };
-        const ref = await uploadEncrypted(
-          convId,
-          prepared.blob,
-          { name: prepared.name, mime: prepared.mime, thumb: 'thumb' in prepared ? prepared.thumb : undefined, w: 'w' in prepared ? prepared.w : undefined, h: 'h' in prepared ? prepared.h : undefined },
-          (d, t) => setUploads((u) => u.map((x) => (x === entry ? { ...x, pct: t ? d / t : 1 } : x))),
-        );
-        await sendContent(convId, { v: 1, type: 'file', file: ref });
-      } catch (e) {
-        addSystemLine(convId, `Could not send ${f.name}: ${errorText(e)}`);
-      } finally {
-        setUploads((u) => u.filter((x) => x !== entry));
-      }
-    }
-  };
+  const sendFiles = (files: FileList | File[], asPicture: boolean) =>
+    sendFilesTo(convId, files, asPicture, {
+      start: (entry) => setUploads((u) => [...u, entry]),
+      progress: (entry, pct) => setUploads((u) => u.map((x) => (x === entry ? { ...x, pct } : x))),
+      done: (entry) => setUploads((u) => u.filter((x) => x !== entry)),
+    });
 
   // Close any menu first and restore focus when the native picker is cancelled.
   const pick = (input: HTMLInputElement | null) => {

@@ -77,6 +77,8 @@ export interface MenuItem {
   disabled?: boolean;
   sep?: boolean;
   hidden?: boolean;
+  /** Submenu (shown with ▸ in XP mode, flattened on the phone). */
+  items?: MenuItem[];
 }
 
 export function useOutsideClose(open: boolean, close: () => void) {
@@ -125,15 +127,25 @@ export function MenuBar({ menus, right }: { menus: { label: string; items: MenuI
 }
 
 export function MenuList({ items, onPick, style }: { items: MenuItem[]; onPick: () => void; style?: Record<string, string> }) {
+  const [sub, setSub] = useState<number | null>(null);
   return (
-    <div class="dropdown" style={style}>
+    <div class="dropdown" style={style} role="menu">
       {items
         .filter((it) => !it.hidden)
         .map((it, j) =>
           it.sep ? (
             <div class="sep" key={j} />
+          ) : it.items ? (
+            <div class="has-sub" key={j} onPointerEnter={() => setSub(j)} onPointerLeave={() => setSub(null)}>
+              <button role="menuitem" aria-haspopup="menu" disabled={it.disabled} onClick={() => setSub(sub === j ? null : j)}>
+                {it.label}
+                <span class="sub-arrow">▸</span>
+              </button>
+              {sub === j && <MenuList items={it.items} onPick={onPick} style={{ position: 'absolute', left: '100%', top: '-3px' }} />}
+            </div>
           ) : (
             <button
+              role="menuitem"
               key={j}
               disabled={it.disabled}
               onClick={() => {
@@ -168,6 +180,7 @@ export function ActionMenu({
         <div class="ph-sheet" ref={ref} onClick={(e) => e.stopPropagation()}>
           {title && <div class="sheet-title">{title}</div>}
           {items
+            .flatMap((i) => (i.items ? i.items.filter((s) => !s.hidden).map((s) => ({ ...s, label: `: ` })) : [i]))
             .filter((i) => !i.hidden && !i.sep)
             .map((i, k) => (
               <button
@@ -256,3 +269,26 @@ export function fmtAgo(ts: number): string {
 }
 
 export { FONT_SIZES };
+
+/** Long-press acts as right-click on touch screens. */
+export function useLongPress(onLong: (x: number, y: number) => void) {
+  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fired = useRef(false);
+  return {
+    onPointerDown: (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      fired.current = false;
+      const { clientX, clientY } = e;
+      t.current = setTimeout(() => {
+        fired.current = true;
+        onLong(clientX, clientY);
+      }, 500);
+    },
+    onPointerUp: () => t.current && clearTimeout(t.current),
+    onPointerCancel: () => t.current && clearTimeout(t.current),
+    onPointerMove: (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 6 && t.current) clearTimeout(t.current);
+    },
+    wasLong: () => fired.current,
+  };
+}
