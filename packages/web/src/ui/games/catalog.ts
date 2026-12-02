@@ -83,6 +83,15 @@ export const GAMES: GameDef[] = [
     },
   },
   {
+    id: 'ski-open',
+    name: 'MOL Ski Open',
+    blurb: 'An always-on ski race for everyone online, up to 20 skiers on the same course.',
+    icon: svg('<rect width="32" height="32" fill="#fff"/><path d="M0 30l10-14 6 8 6-10 10 16z" fill="#e8f1fb"/><rect x="4" y="4" width="3" height="3" fill="#f0c090"/><rect x="3" y="7" width="5" height="5" fill="#2a5bd7"/><rect x="13" y="8" width="3" height="3" fill="#f0c090"/><rect x="12" y="11" width="5" height="5" fill="#d22"/><rect x="22" y="3" width="3" height="3" fill="#f0c090"/><rect x="21" y="6" width="5" height="5" fill="#2a8a3a"/><rect x="1" y="13" width="9" height="2" fill="#333"/><rect x="10" y="17" width="9" height="2" fill="#333"/><rect x="19" y="12" width="9" height="2" fill="#333"/>'),
+    size: [700, 560],
+    load: () => import('./SkiRace.tsx'),
+    public: true,
+  },
+  {
     id: 'hangman',
     name: 'Hangman',
     blurb: 'One player picks a secret word; everyone else guesses letters before the drawing is done.',
