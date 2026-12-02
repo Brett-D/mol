@@ -41,6 +41,7 @@ import {
   mode,
   myAway,
   myJoins,
+  sendRate,
   showBalloon,
   typing,
   userName,
@@ -534,6 +535,10 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
     case 'wallpaper':
       handleWallpaperMsg(msg);
       break;
+    case 'rate':
+      // Our own clock, so a phone whose clock is off still refills correctly.
+      sendRate.value = { tokens: msg.tokens, cost: msg.cost, at: Date.now() };
+      break;
     case 'sound-defaults':
       serverSounds.value = msg.defaults;
       break;
@@ -777,6 +782,17 @@ export function sendTyping(convId: string, state: 'typing' | 'entered' | 'none')
   if (prev && prev.state === state && (state !== 'typing' || now - prev.at < 4000)) return;
   lastTyping.set(convId, { state, at: now });
   socket?.send({ t: 'typing', convId, state });
+}
+
+/** Tells the server whether MOL is on screen, so it knows when to send push notifications instead. */
+export function sendVisible(): void {
+  socket?.send({ t: 'visible', visible: document.visibilityState === 'visible' });
+}
+
+/** Opens a conversation (from a notification tap). */
+export function openConversation(convId: string): void {
+  const c = conversations.value.get(convId);
+  if (c) openWin(c.type === 'im' ? 'im' : 'room', { convId: c.id }, { key: convWindowKey(c) });
 }
 
 export function sendStatus(): void {

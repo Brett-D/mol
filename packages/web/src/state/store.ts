@@ -1,3 +1,4 @@
+import { SEND_CAPACITY, type SendRate } from '@mol/shared/rate';
 import { signal, type Signal } from '@preact/signals';
 import type { Identity } from '@mol/shared/crypto';
 import type { Content } from '@mol/shared/content';
@@ -117,6 +118,8 @@ export const vault = signal<Vault>(defaultVault());
 export const myAway = signal<Rich | null>(null);
 export const idleSince = signal<number | null>(null);
 export const balloons = signal<Balloon[]>([]);
+/** The server's send-rate bucket for me (see @mol/shared/rate). */
+export const sendRate = signal<SendRate>({ tokens: SEND_CAPACITY, cost: 1, at: Date.now() });
 export const signOnStage = signal<string | null>(null);
 
 let identity: Identity | null = null;

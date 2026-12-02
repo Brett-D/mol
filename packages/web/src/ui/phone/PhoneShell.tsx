@@ -3,7 +3,7 @@ import { signOff } from '../../state/session.ts';
 import { balloons, conversations, invites, me, myAway, setMode, users } from '../../state/store.ts';
 import { closeWin, openWin, type Win, wins } from '../../state/windows.ts';
 import { unreadCount } from '../../state/chat.ts';
-import { BuddyIcon, ui, WinCtx } from '../components/common.tsx';
+import { APP_ICON, BuddyIcon, ui, WinCtx } from '../components/common.tsx';
 import { REGISTRY } from '../registry.tsx';
 import { openPeopleMenu, openRoomMenu } from '../windows/Conversation.tsx';
 import { BuddyList } from '../windows/BuddyList.tsx';
@@ -58,6 +58,10 @@ function MeScreen() {
         <button onClick={() => openWin('prefs', { tab: 'sounds' })}>
           <img src={ui('setup')} alt="" />
           Sounds
+        </button>
+        <button onClick={() => openWin('notify')}>
+          <img src={APP_ICON} alt="" />
+          Install MOL & notifications
         </button>
         <button onClick={() => openWin('uploads')}>
           <img src={ui('image')} alt="" />
@@ -171,6 +175,22 @@ export function PhoneShell() {
     );
   };
 
+  // Passive native listeners: a non-passive touch handler on the root makes every scroll wait for the
+  // page's JavaScript, so lists and chats feel stuck on real phones while MOL is busy.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const handlers = useRef({ start: (_e: TouchEvent) => {}, end: (_e: TouchEvent) => {} });
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const start = (e: TouchEvent) => handlers.current.start(e);
+    const end = (e: TouchEvent) => handlers.current.end(e);
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchend', end, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchend', end);
+    };
+  }, []);
   const onTouchStart = (e: TouchEvent) => {
     const t = e.touches[0];
     swipe.current = t.clientX < 28 && top ? { x: t.clientX, y: t.clientY } : null;
@@ -182,6 +202,7 @@ export function PhoneShell() {
     const t = e.changedTouches[0];
     if (t.clientX - s.x > 80 && Math.abs(t.clientY - s.y) < 60 && (signedIn || top.kind !== 'signon')) closeWin(top.id);
   };
+  handlers.current = { start: onTouchStart, end: onTouchEnd };
 
   const unread = [...conversations.value.values()].filter((c) => unreadCount(c) > 0).length + invites.value.length;
 
@@ -193,7 +214,7 @@ export function PhoneShell() {
   };
 
   return (
-    <div class="phone" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div class="phone" ref={rootRef}>
       {signedIn ? (
         <>
           {!top && header(null, roots[tab].title)}

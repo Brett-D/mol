@@ -1,3 +1,4 @@
+import { refill, SEND_CAPACITY, type SendRate, sendCost } from '@mol/shared/rate';
 import type { Db } from './db.ts';
 
 const DECAY_PER_MS = 5 / (15 * 60 * 1000);
@@ -24,14 +25,18 @@ export function warningOf(db: Db, userId: string, now = Date.now()): number {
  */
 export class SendThrottle {
   private buckets = new Map<string, { tokens: number; at: number }>();
-  allow(userId: string, warning: number, now = Date.now()): boolean {
-    const b = this.buckets.get(userId) ?? { tokens: 10, at: now };
-    b.tokens = Math.min(10, b.tokens + (now - b.at) / 1000);
+  /** The bucket right now (refilled), without spending anything. */
+  state(userId: string, warning: number, now = Date.now()): SendRate {
+    const b = this.buckets.get(userId) ?? { tokens: SEND_CAPACITY, at: now };
+    b.tokens = refill({ ...b, cost: 0 }, now);
     b.at = now;
-    const cost = 1 + warning / 25;
     this.buckets.set(userId, b);
-    if (b.tokens < cost) return false;
-    b.tokens -= cost;
+    return { tokens: b.tokens, cost: sendCost(warning), at: now };
+  }
+  allow(userId: string, warning: number, now = Date.now()): boolean {
+    const s = this.state(userId, warning, now);
+    if (s.tokens < s.cost) return false;
+    this.buckets.get(userId)!.tokens -= s.cost;
     return true;
   }
 }

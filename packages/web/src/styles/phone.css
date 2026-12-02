@@ -539,3 +539,24 @@
 .phone .fmtbar {
   flex-wrap: wrap;
 }
+
+/* Scrolling on phones: every scroller takes vertical drags itself, keeps its momentum, doesn't drag the
+   whole app along at its ends, and the flex wrappers above it can shrink so it gets a real height. */
+.phone .transcript,
+.phone .tree,
+.phone .list,
+.phone .tab-panel,
+.phone .scroll,
+.ph-me {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.phone .im-top,
+.phone .room-main,
+.phone .im,
+.phone .room {
+  min-height: 0;
+}

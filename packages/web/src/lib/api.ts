@@ -37,7 +37,7 @@ export function errorText(e: unknown): string {
   return String(e);
 }
 
-export async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
+export async function api<T = any>(method: string, url: string, body?: unknown, opts: { keepalive?: boolean } = {}): Promise<T> {
   let res: Response;
   const isRaw = body instanceof Blob || body instanceof ArrayBuffer || body instanceof Uint8Array;
   try {
@@ -50,6 +50,7 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
         ...(isRaw ? { 'content-type': body instanceof Blob && body.type ? body.type : 'application/octet-stream' } : {}),
       },
       body: body === undefined ? undefined : isRaw ? (body as BodyInit) : JSON.stringify(body),
+      keepalive: opts.keepalive,
     });
   } catch {
     throw new ApiError(0, 'network');

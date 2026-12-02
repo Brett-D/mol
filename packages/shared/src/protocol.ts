@@ -136,6 +136,8 @@ export const ClientWs = z.discriminatedUnion('t', [
   z.object({ t: z.literal('ping') }),
   z.object({ t: z.literal('typing'), convId: id, state: z.enum(['typing', 'entered', 'none']) }),
   z.object({ t: z.literal('status'), away: RichSchema.nullable(), idleSince: z.number().int().nullable() }),
+  /** Whether this tab is on screen; people get push notifications when none of their tabs are. */
+  z.object({ t: z.literal('visible'), visible: z.boolean() }),
 ]);
 export type ClientWsMsg = z.infer<typeof ClientWs>;
 
@@ -328,6 +330,8 @@ export type ServerWsMsg =
   | { t: 'invite'; invite: RoomInvite }
   | { t: 'join-request'; convId: string }
   | { t: 'sound-defaults'; defaults: ServerSounds }
+  /** Your send-rate bucket after a send (drives the bars under Send). */
+  | { t: 'rate'; tokens: number; cost: number; at: number }
   | { t: 'library'; id: string; kind: 'icon' | 'picture' | 'sound'; ownerId: string; shared: boolean; gone?: boolean }
   | { t: 'wallpaper'; state: WallpaperState; by: string | null; action: WallpaperEntry['action'] | 'voted' | 'settings' }
   | { t: 'warned'; level: number; by: string | null }

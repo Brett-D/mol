@@ -20,7 +20,8 @@ import {
 import { confirmVisibility } from './Uploads.tsx';
 import { NamesEditor } from './Names.tsx';
 import { createRoom, inviteToRoom, openIM, setAway, setBlocked, acceptInvite, declineInvite, convWindowKey } from '../../state/chat.ts';
-import { changePassword, enablePush, regenerateRecovery } from '../../state/session.ts';
+import { changePassword, regenerateRecovery } from '../../state/session.ts';
+import { NotifyHelper } from './Notify.tsx';
 import {
   blocks,
   conversations,
@@ -469,7 +470,6 @@ export function Prefs() {
   const close = useClose();
   const [tab, setTab] = useState<'general' | 'sounds' | 'privacy' | 'security'>(win.props.tab ?? 'general');
   const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [pushMsg, setPushMsg] = useState('');
   const prefs = vault.value.prefs;
   const set = (fn: (p: typeof prefs) => void) =>
     updateVault((v) => {
@@ -552,22 +552,7 @@ export function Prefs() {
                 <input type="checkbox" checked={prefs.notify} onChange={(e) => set((p) => (p.notify = (e.target as HTMLInputElement).checked))} />
                 Pop up a notification for new IMs when MOL is in the background
               </label>
-              <button
-                class="btn"
-                onClick={async () => {
-                  try {
-                    const ok = await enablePush();
-                    setPushMsg(ok ? 'Notifications are on for this device.' : 'Notifications were not allowed. On iPhone, add MOL to your Home Screen first.');
-                  } catch (e) {
-                    setPushMsg(errorText(e));
-                  }
-                }}
-              >
-                Turn on notifications for this device
-              </button>
-              <div class="muted" style={{ fontSize: '11px', marginTop: '4px' }}>
-                {pushMsg || 'Notifications never include the message text; they only say you have a new message.'}
-              </div>
+              <NotifyHelper />
             </fieldset>
           </>
         )}

@@ -2,6 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact
 import type { FileRef } from '@mol/shared/content';
 import type { Conversation } from '@mol/shared/protocol';
 import { isEmptyRich, SMILEYS } from '@mol/shared/rich';
+import { meterColor, meterLevel, METER_BARS, refill, sendCost, waitMs } from '@mol/shared/rate';
 import { errorText } from '../../lib/api.ts';
 import { domToRich, runCss } from '../../lib/editor.ts';
 import { downloadToBlob, formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
@@ -26,6 +27,7 @@ import {
   convMessages,
   keyChanged,
   me,
+  sendRate,
   typing,
   userName,
   users,
@@ -52,34 +54,60 @@ import {
 
 // ---------------------------------------------------------------- send-rate meter
 
-const bucket = { tokens: 10, at: Date.now() };
-function bucketLevel(warning: number): number {
+/** Spends one message locally right away; the server's 'rate' update corrects it moments later. */
+function spendRate(): boolean {
   const now = Date.now();
-  bucket.tokens = Math.min(10, bucket.tokens + (now - bucket.at) / 1000);
-  bucket.at = now;
-  return bucket.tokens / (1 + warning / 25);
-}
-function spendBucket(warning: number) {
-  bucketLevel(warning);
-  bucket.tokens = Math.max(0, bucket.tokens - (1 + warning / 25));
+  const r = sendRate.value;
+  const cost = sendCost(me.value?.warning ?? 0);
+  const tokens = refill(r, now);
+  if (tokens < cost) return false;
+  sendRate.value = { tokens: tokens - cost, cost, at: now };
+  return true;
 }
 
-function RateMeter() {
+/** Re-renders a few times a second while the bucket refills. */
+function useRateTick() {
   const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 500);
+    const t = setInterval(() => tick((n) => n + 1), 250);
     return () => clearInterval(t);
   }, []);
-  const level = Math.min(10, Math.round(bucketLevel(me.value?.warning ?? 0) * 2));
+  const cost = sendCost(me.value?.warning ?? 0);
+  const r = { ...sendRate.value, cost };
+  return { level: meterLevel(refill(r, Date.now()), cost), wait: waitMs(r, Date.now()) };
+}
+
+const TOO_FAST = 'You are sending messages too fast. Wait for the bars to refill.';
+
+function RateMeter() {
+  const { level } = useRateTick();
+  const color = meterColor(level);
   return (
-    <div class="meter" title="Send rate">
-      {Array.from({ length: 10 }, (_, i) => (
-        <i key={i} class={`${i < level ? 'on' : ''} ${level <= 2 ? 'crit' : level <= 5 ? 'low' : ''}`} />
+    <div class="meter" title={`Send rate: ${level} of ${METER_BARS}`} data-level={level}>
+      {Array.from({ length: METER_BARS }, (_, i) => (
+        <i key={i} class={`${i < level ? 'on' : ''} ${color === 'ok' ? '' : color}`} />
       ))}
     </div>
   );
 }
 
+/** The Send button: held (not failed) while you're over the send rate. */
+function SendButton({ disabled }: { disabled?: boolean }) {
+  const { wait } = useRateTick();
+  const held = wait > 0;
+  return (
+    <button
+      class={`tool-btn send-btn ${held ? 'held' : ''}`}
+      disabled={disabled || held}
+      title={held ? TOO_FAST : 'Send'}
+      onClick={() => void currentSend?.()}
+    >
+      <img src={ui('send')} alt="" />
+      Send
+      <RateMeter />
+    </button>
+  );
+}
 // ---------------------------------------------------------------- transcript
 
 function FileCard({ file }: { file: FileRef }) {
@@ -423,10 +451,15 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
     if (!el || disabled) return;
     const rich = domToRich(el, base);
     if (isEmptyRich(rich)) return;
+    // Over the send rate: keep the text and say so, instead of a failed send.
+    if (!spendRate()) {
+      el.title = TOO_FAST;
+      setTimeout(() => (el.title = ''), 3000);
+      return;
+    }
     el.innerHTML = '';
     sendTyping(convId, 'none');
     if (typingTimer.current) clearTimeout(typingTimer.current);
-    spendBucket(me.value?.warning ?? 0);
     onSent?.();
     await sendText(convId, rich).catch(() => undefined);
   };
@@ -803,11 +836,7 @@ export function IMWindow() {
         </div>
         <div class="spacer" />
         <div class="box">
-          <button class="tool-btn send-btn" disabled={!!disabledReason} onClick={() => void currentSend?.()}>
-            <img src={ui('send')} alt="" />
-            Send
-            <RateMeter />
-          </button>
+          <SendButton disabled={!!disabledReason} />
         </div>
       </div>
       {menu?.kind === 'warn' && (
@@ -893,11 +922,7 @@ export function RoomWindow() {
           <div class="im-buttons">
             <div class="spacer" />
             <div class="box">
-              <button class="tool-btn send-btn" onClick={() => void currentSend?.()}>
-                <img src={ui('send')} alt="" />
-                Send
-                <RateMeter />
-              </button>
+              <SendButton />
             </div>
           </div>
         )}

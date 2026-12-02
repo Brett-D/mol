@@ -14,6 +14,7 @@ export class Hub {
   private conns = new Map<string, Set<WebSocket>>();
   private sessions = new Map<WebSocket, string>();
   private status = new Map<string, UserStatus>();
+  private hidden = new Set<WebSocket>();
 
   constructor(private db: Db) {}
 
@@ -35,6 +36,7 @@ export class Hub {
     if (!set) return false;
     set.delete(ws);
     this.sessions.delete(ws);
+    this.hidden.delete(ws);
     if (set.size === 0) {
       this.conns.delete(userId);
       this.status.delete(userId);
@@ -45,6 +47,17 @@ export class Hub {
 
   isOnline(userId: string): boolean {
     return (this.conns.get(userId)?.size ?? 0) > 0;
+  }
+
+  setVisible(ws: WebSocket, visible: boolean): void {
+    if (visible) this.hidden.delete(ws);
+    else this.hidden.add(ws);
+  }
+
+  /** Has MOL open and on screen somewhere (otherwise they should get a push notification). */
+  isActive(userId: string): boolean {
+    for (const ws of this.conns.get(userId) ?? []) if (!this.hidden.has(ws)) return true;
+    return false;
   }
 
   onlineUserIds(): string[] {

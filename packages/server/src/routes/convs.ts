@@ -273,7 +273,7 @@ export function convRoutes(app: FastifyInstance, ctx: Ctx): void {
       invite: { convId: c.id, name: c.name ?? 'Chat', inviterId: a.user.id, message: b.message, createdAt: now },
     });
     pushConvToAll(c.id);
-    void ctx.push.notify(hub.isOnline(target.id) ? [] : [target.id], {
+    void ctx.push.notify(hub.isActive(target.id) ? [] : [target.id], {
       title: 'MOL',
       body: 'You have been invited to a chat',
       tag: 'invite',
@@ -351,7 +351,11 @@ export function convRoutes(app: FastifyInstance, ctx: Ctx): void {
     if (b.ct.length > (MAX_MESSAGE_CT_BYTES * 4) / 3 + 4) fail(413, 'too_big');
     const others = memberIds(c.id).filter((u) => u !== a.user.id);
     if (c.type === 'im' && others.some((o) => hub.blockedEither(a.user.id, o))) fail(403, 'unavailable');
-    if (!ctx.throttle.allow(a.user.id, warningOf(db, a.user.id))) fail(429, 'rate_limited');
+    const warning = warningOf(db, a.user.id);
+    const allowed = ctx.throttle.allow(a.user.id, warning);
+    // Tell every device of the sender where the bucket is, so the bars under Send match the server.
+    hub.send(a.user.id, { t: 'rate', ...ctx.throttle.state(a.user.id, warning) });
+    if (!allowed) fail(429, 'rate_limited');
     const ep = db.prepare('SELECT id FROM epochs WHERE id = ? AND conv_id = ?').get(b.epochId, c.id);
     if (!ep) fail(409, 'recipients_changed', { recipients: recipients(c.id) });
     // The epoch key must be shared with exactly the current recipients, so removed members can't read new messages.
@@ -376,8 +380,8 @@ export function convRoutes(app: FastifyInstance, ctx: Ctx): void {
     const msg: WireMessage = { seq, id: b.id, convId: c.id, senderId: a.user.id, epochId: b.epochId, nonce: b.nonce, ct: b.ct, sig: b.sig, createdAt: now };
     db.prepare('UPDATE members SET last_read = ? WHERE conv_id = ? AND user_id = ?').run(seq, c.id, a.user.id);
     for (const uid of memberIds(c.id)) hub.send(uid, { t: 'msg', msg });
-    const offline = others.filter((u) => !hub.isOnline(u));
-    void ctx.push.notify(offline, { title: 'MOL', body: c.type === 'im' ? 'You have a new IM' : 'New message in a chat', tag: c.id });
+    const away = others.filter((u) => !hub.isActive(u));
+    void ctx.push.notify(away, { title: 'MOL', body: c.type === 'im' ? 'You have a new IM' : 'New message in a chat', tag: c.id, convId: c.id });
     return msg;
   });
 

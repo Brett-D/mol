@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import { buildApp, type BuiltApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { getSetting } from '../src/db.ts';
+import { PUSH_THROTTLE_MS, PushThrottle } from '../src/push.ts';
 import {
   cryptoReady,
   decryptMessage,
@@ -646,6 +647,10 @@ describe('server default sounds', () => {
 
     expect((await admin.req('DELETE', '/api/admin/sounds/door-open')).body['door-open']).toBeUndefined();
     expect((await built.app.inject({ method: 'GET', url: '/api/sounds/defaults/door-open' })).statusCode).toBe(404);
+    // After a reset, a new upload must not reuse an old (forever-cached) version number.
+    const again = await admin.req('PUT', '/api/admin/sounds/door-open?name=Again', undefined, wav('again'));
+    expect(again.body['door-open'].version).toBeGreaterThan(2);
+    await admin.req('DELETE', '/api/admin/sounds/door-open');
   });
 
   it('pins a library sound as a server-owned copy that survives the owner deleting it', async () => {
@@ -653,10 +658,11 @@ describe('server default sounds', () => {
     expect((await admin.req('PUT', '/api/admin/sounds/im-receive', { libraryId: mine.body.id })).status).toBe(404);
     const item = await bob.req('POST', '/api/library?kind=sound&name=Bloop', undefined, wav('bloop'));
     const r = await admin.req('PUT', '/api/admin/sounds/im-receive', { libraryId: item.body.id });
-    expect(r.body['im-receive']).toEqual({ name: 'Bloop', version: 1 });
+    expect(r.body['im-receive'].name).toBe('Bloop');
+    const v = r.body['im-receive'].version;
     expect((await bob.req('PUT', '/api/library/visibility', { ids: [item.body.id], shared: false })).status).toBe(200);
     expect((await bob.req('DELETE', `/api/library/${item.body.id}`)).status).toBe(200);
-    const file = await built.app.inject({ method: 'GET', url: '/api/sounds/defaults/im-receive?v=1' });
+    const file = await built.app.inject({ method: 'GET', url: `/api/sounds/defaults/im-receive?v=${v}` });
     expect(file.statusCode).toBe(200);
     expect(file.rawPayload.includes(Buffer.from('bloop'))).toBe(true);
     await admin.req('DELETE', '/api/admin/sounds/im-receive');
@@ -757,8 +763,35 @@ describe('files, admin and storage', () => {
     expect(dbFile.includes(Buffer.from('first!'))).toBe(false);
   });
 
-  it('only accepts push subscriptions from real push services', async () => {
-    const keys = { p256dh: 'x', auth: 'y' };
+  it('pushes to people whose MOL is closed or hidden, not to people looking at it', async () => {
+    const im: Conversation = (await admin.req('POST', '/api/conversations/im', { userId: bob.id })).body;
+    const sent: { ids: string[]; convId?: string }[] = [];
+    const real = built.ctx.push.notify;
+    built.ctx.push.notify = async (ids, p) => void sent.push({ ids, convId: p.convId });
+    try {
+      const bws = await connect(bob);
+      const ep = await admin.rotate(im.id);
+      expect((await admin.send(im.id, ep, 'seen live')).status).toBe(200);
+      expect(sent.at(-1)!.ids).toEqual([]);
+      bws.send(JSON.stringify({ t: 'visible', visible: false }));
+      await waitFor(() => !built.ctx.hub.isActive(bob.id));
+      expect((await admin.send(im.id, ep, 'tab hidden')).status).toBe(200);
+      expect(sent.at(-1)).toEqual({ ids: [bob.id], convId: im.id });
+      bws.close();
+    } finally {
+      built.ctx.push.notify = real;
+    }
+    expect((await bob.req('POST', '/api/push/test')).body).toEqual({ sent: 0 });
+  });
+  it('sends one notification per conversation burst', () => {
+    const t = new PushThrottle();
+    expect(t.allow('u', 'c', 1000)).toBe(true);
+    expect(t.allow('u', 'c', 5000)).toBe(false);
+    expect(t.allow('u', 'other', 5000)).toBe(true);
+    expect(t.allow('u', 'c', 1000 + PUSH_THROTTLE_MS)).toBe(true);
+  });
+
+  it('only accepts push subscriptions from real push services', async () => {    const keys = { p256dh: 'x', auth: 'y' };
     for (const endpoint of ['https://169.254.169.254/latest', 'https://localhost/push', 'https://fcm.googleapis.com.evil.example/x', 'http://fcm.googleapis.com/x']) {
       expect((await alice.req('POST', '/api/push/subscribe', { endpoint, keys })).body.error).toBe('bad_push_endpoint');
     }

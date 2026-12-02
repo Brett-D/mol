@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { SOUND_SLOT_IDS, type ServerSounds, type SoundSlotId } from '@mol/shared/protocol';
+import { getSetting, setSetting } from '../db.ts';
 import { type Ctx, requireAdmin } from '../session.ts';
 import { fail } from '../util.ts';
 import { LIBRARY_LIMITS, sniff } from './library.ts';
@@ -43,7 +44,9 @@ export function soundRoutes(app: FastifyInstance, ctx: Ctx): void {
     if (!mime || !SOUND_TYPES.includes(mime)) fail(415, 'not_a_sound');
     if (body.length > LIBRARY_LIMITS.sound) fail(413, 'too_big');
     const prev = db.prepare('SELECT version FROM server_sounds WHERE slot = ?').get(slot) as { version: number } | undefined;
-    const version = (prev?.version ?? 0) + 1;
+    // One counter for all slots that survives resets, so a URL never points at different bytes (they're cached forever).
+    const version = Number(getSetting(db, 'sound_default_seq') ?? 0) + 1;
+    setSetting(db, 'sound_default_seq', String(version));
     await ctx.store.putObject(key(slot, version), body, mime!);
     db.prepare(
       `INSERT INTO server_sounds (slot, name, mime, size, version, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)

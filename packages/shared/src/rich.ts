@@ -121,7 +121,8 @@ export function expandAwayVars(rich: Rich, recipient: string, now = new Date()):
     runs: rich.runs.map((r) =>
       r.text === undefined
         ? r
-        : { ...r, text: r.text.replace(/%n/g, recipient).replace(/%d/g, date).replace(/%t/g, time) },
+        : // One pass with a callback, so a name like "$&" or "%t" is inserted literally.
+          { ...r, text: r.text.replace(/%[ndt]/g, (m) => (m === '%n' ? recipient : m === '%d' ? date : time)) },
     ),
   };
 }

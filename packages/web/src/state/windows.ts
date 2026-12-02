@@ -27,7 +27,8 @@ export type WinKind =
   | 'about'
   | 'roomlink'
   | 'display'
-  | 'uploads';
+  | 'uploads'
+  | 'notify';
 
 export interface Win {
   id: string;
@@ -72,6 +73,7 @@ const SIZES: Partial<Record<WinKind, [number, number]>> = {
   roomlink: [420, 400],
   display: [420, 540],
   uploads: [480, 460],
+  notify: [420, 420],
 };
 
 export const wins = signal<Win[]>([]);
@@ -114,6 +116,8 @@ export function openWin(
   const ww = Math.min(w, vw - 16);
   const hh = Math.min(h, vh - 16);
   const focus = opts.focus !== false;
+  // A background window goes just under the active one (which is lifted above it), never on top.
+  const active = focus ? null : activeWin.value;
   const win: Win = {
     id: `w${++seq}`,
     kind,
@@ -122,12 +126,12 @@ export function openWin(
     ...place(kind, ww, hh),
     w: ww,
     h: hh,
-    z: focus ? ++zTop : zTop - 1,
+    z: ++zTop,
     min: false,
     max: false,
     flash: !!opts.flash,
   };
-  wins.value = [...wins.value, win];
+  wins.value = [...wins.value, win].map((w) => (active && w.id === active.id ? { ...w, z: ++zTop } : w));
   return win;
 }
 

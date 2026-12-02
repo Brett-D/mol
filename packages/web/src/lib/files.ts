@@ -75,28 +75,36 @@ export async function downloadDecrypted(
   if (!res.ok || !res.body) throw new ApiError(res.status, 'download_failed');
   const reader = res.body.getReader();
   const key = fromB64(ref.key);
-  let buf = new Uint8Array(0);
+  // Network fragments wait in a queue and each byte is copied once, into the chunk it belongs to.
+  const queue: Uint8Array[] = [];
+  let queued = 0;
+  const take = (n: number): Uint8Array => {
+    const out = new Uint8Array(n);
+    let off = 0;
+    while (off < n) {
+      const head = queue[0];
+      const k = Math.min(head.length, n - off);
+      out.set(head.subarray(0, k), off);
+      off += k;
+      if (k === head.length) queue.shift();
+      else queue[0] = head.subarray(k);
+    }
+    queued -= n;
+    return out;
+  };
   let dec: ReturnType<typeof fileDecryptor> | null = null;
   let done = 0;
   let finished = false;
-  const append = (a: Uint8Array) => {
-    const n = new Uint8Array(buf.length + a.length);
-    n.set(buf, 0);
-    n.set(a, buf.length);
-    buf = n;
-  };
   const CT = FILE_CHUNK_BYTES + FILE_ABYTES;
   for (;;) {
     const { value, done: eof } = await reader.read();
-    if (value) append(value);
-    if (!dec && buf.length >= FILE_HEADER_BYTES) {
-      dec = fileDecryptor(key, buf.slice(0, FILE_HEADER_BYTES));
-      buf = buf.slice(FILE_HEADER_BYTES);
+    if (value?.length) {
+      queue.push(value);
+      queued += value.length;
     }
-    while (dec && (buf.length >= CT || (eof && buf.length > 0))) {
-      const take = Math.min(CT, buf.length);
-      const r = dec.pull(buf.slice(0, take));
-      buf = buf.slice(take);
+    if (!dec && queued >= FILE_HEADER_BYTES) dec = fileDecryptor(key, take(FILE_HEADER_BYTES));
+    while (dec && (queued >= CT || (eof && queued > 0))) {
+      const r = dec.pull(take(Math.min(CT, queued)));
       done += r.data.length;
       await sink(r.data);
       onProgress?.(done, ref.size);

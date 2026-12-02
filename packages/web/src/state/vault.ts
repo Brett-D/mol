@@ -1,6 +1,6 @@
 import { openVault, sealVault, vaultKey } from '@mol/shared/crypto';
 import type { PublicUser } from '@mol/shared/protocol';
-import { ApiError, get, put } from '../lib/api.ts';
+import { api, ApiError, get } from '../lib/api.ts';
 import { defaultVault, getIdentity, keyChanged, me, type Vault, vault } from './store.ts';
 
 let version = 0;
@@ -55,7 +55,10 @@ async function saveOnce(): Promise<void> {
     const count = pending.length;
     const key = vaultKey(getIdentity());
     try {
-      const r = await put<{ version: number }>('/api/vault', { vault: sealVault(vault.value, key), version });
+      const body = JSON.stringify({ vault: sealVault(vault.value, key), version });
+      // When the page is going away, keepalive lets the save finish after the tab closes (browsers cap it at 64 KB).
+      const keepalive = typeof document !== 'undefined' && document.visibilityState === 'hidden' && body.length < 60_000;
+      const r = await api<{ version: number }>('PUT', '/api/vault', JSON.parse(body), { keepalive });
       version = r.version;
       pending.splice(0, count);
       if (pending.length) continue;

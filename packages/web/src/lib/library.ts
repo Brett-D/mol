@@ -39,7 +39,7 @@ export async function setLibraryShared(ids: string[], shared: boolean): Promise<
   return r.changed;
 }
 
-export function shareToLibrary(
+export async function shareToLibrary(
   kind: LibraryKind,
   blob: Blob,
   name: string,
@@ -48,12 +48,14 @@ export function shareToLibrary(
   if (blob.size > LIBRARY_LIMITS[kind]) {
     throw new Error(`That file is too big (limit ${Math.round(LIBRARY_LIMITS[kind] / 1024)} KB).`);
   }
-  return api<LibraryItem>(
+  const item = await api<LibraryItem>(
     'POST',
     `/api/library?kind=${kind}&name=${encodeURIComponent(name.slice(0, 60))}&shared=${opts.shared === false ? 0 : 1}`
       + (opts.category ? `&category=${encodeURIComponent(opts.category)}` : ''),
     new Blob([blob], { type: 'application/octet-stream' }),
   );
+  libraryVersion.value++;
+  return item;
 }
 
 export async function deleteLibraryItem(id: string): Promise<unknown> {

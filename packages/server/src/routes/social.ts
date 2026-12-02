@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { ProfileBody, PushSubBody, VaultBody, WarnBody, type PublicUser } from '@mol/shared/protocol';
 import { MAX_ICON_BYTES } from '@mol/shared/names';
 import { type Ctx, getUser, requireUser, type UserRow } from '../session.ts';
-import { fail } from '../util.ts';
+import { fail, RateLimiter } from '../util.ts';
 import { isPushEndpoint } from '../push.ts';
 import { currentWarning, KICK_MS, WARN_ANON, WARN_NAMED, WARN_WINDOW_MS } from '../warn.ts';
 
@@ -197,6 +197,14 @@ export function socialRoutes(app: FastifyInstance, ctx: Ctx): void {
        ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`,
     ).run(b.endpoint, a.user.id, b.keys.p256dh, b.keys.auth, Date.now());
     return { ok: true };
+  });
+
+  const pushTests = new RateLimiter(5, 60_000);
+  /** "Send test notification": returns how many of your devices it went to (0 = none subscribed). */
+  app.post('/api/push/test', async (req) => {
+    const a = requireUser(ctx, req);
+    if (!pushTests.allow(a.user.id)) fail(429, 'slow_down');
+    return { sent: await ctx.push.test(a.user.id) };
   });
 
   app.post('/api/push/unsubscribe', async (req) => {

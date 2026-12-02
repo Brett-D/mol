@@ -28,6 +28,7 @@ import {
   refreshUsers,
   resetChatState,
   sendStatus,
+  sendVisible,
   setSocket,
   sound,
   syncMissed,
@@ -115,7 +116,8 @@ async function finishPendingJoin(): Promise<void> {
   try {
     const r = await joinViaLink(pj.linkId, pj.secret);
     const c = conversations.value.get(r.convId);
-    if (r.status === 'member' && c) openWin('room', { convId: c.id }, { key: convWindowKey(c) });
+    // A member may have let us in before this request even returned; open the room if we're already in it.
+    if (c && c.members.includes(me.value?.id ?? '')) openWin('room', { convId: c.id }, { key: convWindowKey(c) });
     else showBalloon(`Joining ${r.name}`, "A member's MOL lets you in automatically as soon as one of them is online.");
   } catch (e) {
     openWin('alert', { title: 'Chat room link', text: e instanceof ApiError && e.code === 'link_expired' ? 'That chat room link has expired or was turned off. Ask for a new one.' : String(e) }, { key: 'alert:join' });
@@ -240,6 +242,7 @@ function connect(): void {
     (msg) => handleServerMessage(msg, kicked),
     () => {
       sendStatus();
+      sendVisible();
       void processJoinRequests();
       void refreshUsers().catch(() => undefined);
       void loadWallpaper().catch(() => undefined);
@@ -252,6 +255,10 @@ function connect(): void {
       if (!on && connected.value && code !== 1000 && (code ?? 0) < 4001) sound('drop');
       connected.value = on;
       if (!on && code === 4001) void signOff(false);
+      if (!on && code === 4003)
+        void signOff(false).then(() =>
+          openWin('alert', { title: 'Signed off', text: 'Your MOL account was disabled or removed by an admin.' }, { key: 'alert:disabled' }),
+        );
     },
   );
   setSocket(socket);
@@ -267,6 +274,8 @@ function kicked(until: number): void {
     }),
   );
 }
+
+document.addEventListener('visibilitychange', () => sendVisible());
 
 function trackIdle(): void {
   const bump = () => {

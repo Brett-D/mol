@@ -6,11 +6,14 @@ import './styles/phone.css';
 import { autoLogin, capturePendingJoin, pendingJoin, resume } from './state/session.ts';
 import { flushVault } from './state/vault.ts';
 import { openWin } from './state/windows.ts';
-import { vault } from './state/store.ts';
+import { conversations, vault } from './state/store.ts';
+import { openConversation } from './state/chat.ts';
+import { captureInstallPrompt } from './lib/install.ts';
 import { loadServerSounds, loadSoundIndex, setSoundChoices } from './lib/sounds.ts';
 import { App } from './ui/App.tsx';
 
 async function boot() {
+  captureInstallPrompt();
   const root = document.getElementById('app')!;
   await Promise.all([cryptoReady(), loadSoundIndex(), loadServerSounds()]);
   effect(() => setSoundChoices(vault.value.prefs.soundChoice));
@@ -27,10 +30,26 @@ async function boot() {
       if (failure) openWin('alert', { title: 'MOL', text: failure }, { key: 'alert:boot' });
     }
   }
+  const openConv = q.get('conv');
+  if (resumed && openConv) {
+    openConversation(openConv);
+    history.replaceState(null, '', '/');
+  }
   render(<App />, root);
+  navigator.serviceWorker?.addEventListener('message', (e) => {
+    if (e.data?.t === 'open-conv' && typeof e.data.convId === 'string') openConversation(e.data.convId);
+  });
+  // App icon badge: number of chats with unread messages (Android Chrome, installed iPhone app, desktop PWAs).
+  effect(() => {
+    const n = [...conversations.value.values()].filter((c) => c.lastSeq > c.lastRead).length;
+    const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    void (n > 0 ? nav.setAppBadge?.(n) : nav.clearAppBadge?.())?.catch(() => undefined);
+  });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
   }
+  // Save pending buddy-list/preference edits as soon as the page is hidden (closing, switching apps), not only on unload.
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void flushVault().catch(() => undefined));
   window.addEventListener('pagehide', () => void flushVault().catch(() => undefined));
 }
 

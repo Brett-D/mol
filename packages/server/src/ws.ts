@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ClientWs } from '@mol/shared/protocol';
 import { COOKIE, type Ctx, sessionFromToken, toMe } from './session.ts';
+import { warningOf } from './warn.ts';
 
 export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
   const { db, hub } = ctx;
@@ -28,6 +29,7 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
     const sessionId = auth.sessionId;
     const first = hub.add(userId, socket, sessionId);
     socket.send(JSON.stringify({ t: 'hello', me: toMe(db, auth.user) }));
+    socket.send(JSON.stringify({ t: 'rate', ...ctx.throttle.state(userId, warningOf(db, userId)) }));
     if (first) hub.broadcastPresence(userId);
 
     let alive = true;
@@ -51,6 +53,9 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
       switch (msg.t) {
         case 'ping':
           socket.send(JSON.stringify({ t: 'pong' }));
+          break;
+        case 'visible':
+          hub.setVisible(socket, msg.visible);
           break;
         case 'status':
           hub.setStatus(userId, { away: msg.away, idleSince: msg.idleSince });

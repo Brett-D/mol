@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { expandAwayVars, plainToRich, richToPlain, RichSchema, splitSmileys } from '../src/rich.ts';
 
 describe('rich text', () => {
+  it('inserts the recipient name literally in away messages', () => {
+    const out = expandAwayVars({ runs: [{ text: 'Sorry %n, back at %t' }] }, '$& %t', new Date(2026, 0, 1, 9, 30));
+    expect(out.runs[0].text).toMatch(/^Sorry \$& %t, back at 9:30/);
+  });
+
   it('turns smiley codes into smiley runs only at word boundaries', () => {
     expect(splitSmileys('hi :-) there')).toEqual(['hi ', { smiley: 'smile' }, ' there']);
     expect(splitSmileys(':D')).toEqual([{ smiley: 'laugh' }]);

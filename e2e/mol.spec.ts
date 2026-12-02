@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContext, chromium, devices, expect, type Page, test, webkit } from '@playwright/test';
 
 /**
  * Full MOL walkthrough with several real browser users. Each step builds on the previous one,
@@ -56,6 +56,21 @@ async function imWindow(p: Page) {
   const w = win(p, 'im').first();
   await expect(w).toBeVisible();
   return w;
+}
+
+/** Drags a finger over an element with real touch events (dy > 0 moves the finger down, scrolling up). */
+async function touchDrag(p: Page, el: ReturnType<Page['locator']>, dy: number) {
+  const b = (await el.boundingBox())!;
+  // Keep the whole drag inside the element.
+  dy = Math.sign(dy) * Math.min(Math.abs(dy), b.height * 0.8);
+  const x = Math.round(b.x + b.width / 2);
+  const y0 = Math.round(b.y + b.height / 2 - dy / 2);
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+  for (let i = 1; i <= 25; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + Math.round((dy * i) / 25) }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(250);
+  await cdp.detach();
 }
 
 async function typeAndSend(w: ReturnType<Page['locator']>, text: string) {
@@ -135,6 +150,22 @@ test('IMs are delivered, with smileys, typing indicators and sounds of a door', 
   await ed.press('Enter');
   await expect(maxIm.locator('.transcript')).toContainText('typing a reply');
   await expect(maxIm.locator('.typing-line')).not.toContainText('typing', { timeout: 10_000 });
+});
+
+test('the send-rate bars drop during a burst and refill', async () => {
+  const maxIm = await imWindow(max);
+  const meter = maxIm.locator('.send-btn .meter');
+  await expect(meter).toHaveAttribute('data-level', '10', { timeout: 15_000 });
+  const ed = maxIm.getByRole('textbox', { name: 'Message' });
+  await ed.click();
+  for (let i = 1; i <= 6; i++) {
+    await ed.pressSequentially(`burst ${i}`);
+    await ed.press('Enter');
+  }
+  await expect.poll(async () => Number(await meter.getAttribute('data-level'))).toBeLessThanOrEqual(6);
+  await expect(meter.locator('i.on.low, i.on.crit').first()).toBeVisible();
+  await expect(meter).toHaveAttribute('data-level', '10', { timeout: 15_000 });
+  await expect(maxIm.locator('.transcript')).toContainText('burst 6');
 });
 
 test('cancelling the file picker never leaves windows stuck', async () => {
@@ -520,6 +551,85 @@ test('MOL Messenger mode is touch friendly and can switch back', async ({}, test
   await page.reload();
   await expect(page.locator('.taskbar')).toBeVisible();
   await ctx.close();
+});
+
+test('chats, lists and screens scroll on Android and iPhone', async () => {
+  // One tall message so the IM is longer than a phone screen.
+  const maxIm = await imWindow(max);
+  const ed = maxIm.getByRole('textbox', { name: 'Message' });
+  await ed.click();
+  for (let i = 1; i <= 30; i++) {
+    await ed.pressSequentially(`scroll line ${i}`);
+    await ed.press('Shift+Enter');
+  }
+  await ed.press('Enter');
+  await expect(maxIm.locator('.transcript')).toContainText('scroll line 30');
+
+  for (const [engine, device] of [
+    [chromium, devices['Pixel 7']],
+    [webkit, devices['iPhone 13']],
+  ] as const) {
+    const b = engine === chromium ? browser : await webkit.launch({ channel: '' });
+    const ctx = await b.newContext({ ...device, viewport: { width: device.viewport.width, height: 400 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => localStorage.setItem('mol.mode', 'messenger'));
+    await page.goto('/');
+    await page.getByLabel('Screen Name').fill('Bob Dobbs');
+    await page.getByLabel('Password', { exact: true }).fill(PW);
+    await page.getByRole('button', { name: 'Sign On' }).click();
+    await expect(page.locator('.ph-tabs')).toBeVisible({ timeout: 30_000 });
+    const name = device === devices['Pixel 7'] ? 'Android' : 'iPhone';
+
+    /** The screen itself never overflows (that would clip content); its scroller moves. */
+    const checkScrolls = async (what: string, scroller: string, mayFit = false) => {
+      const info = await page.evaluate((sel) => {
+        const screen = [...document.querySelectorAll('.ph-screen')].at(-1) as HTMLElement;
+        const el = [...document.querySelectorAll(sel)].at(-1) as HTMLElement;
+        return { screen: [screen.scrollHeight, screen.clientHeight], el: el ? [el.scrollHeight, el.clientHeight, getComputedStyle(el).overflowY] : null };
+      }, scroller);
+      console.log(`SCROLL ${name} ${what}`, JSON.stringify(info));
+      expect(info.el, `${name} ${what}: ${scroller} exists`).not.toBeNull();
+      expect(info.screen[0], `${name} ${what}: the screen is clipped instead of scrolling`).toBeLessThanOrEqual(info.screen[1] + 1);
+      expect(info.el![2], `${name} ${what}: can scroll`).toBe('auto');
+      if (mayFit && info.el![0] <= Number(info.el![1]) + 20) return;
+      expect(info.el![0], `${name} ${what}: has more content than fits`).toBeGreaterThan(Number(info.el![1]) + 20);
+      const el = page.locator(scroller).last();
+      // Playwright can't drag or wheel in mobile WebKit, so on iPhone we check the layout above.
+      if (engine === chromium) {
+        await el.evaluate((e) => (e.scrollTop = 0));
+        await el.hover();
+        await page.mouse.wheel(0, 200);
+        await expect.poll(() => el.evaluate((e) => e.scrollTop), { message: `${name} ${what} scrolls` }).toBeGreaterThan(0);
+        await el.evaluate((e) => (e.scrollTop = 0));
+        await touchDrag(page, el, -150);
+        expect(await el.evaluate((e) => e.scrollTop), `${name} ${what} scrolls by touch`).toBeGreaterThan(0);
+      }
+    };
+
+    await page.locator('.tree .grp', { hasText: 'Offline' }).click();
+    await checkScrolls('buddy list', '.ph-screen .tree');
+    await page.locator('[data-buddy="Max Admin"]').click();
+    await expect(page.locator('.transcript')).toContainText('scroll line 30');
+    await checkScrolls('IM', '.ph-screen .transcript');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: /Chats/ }).click();
+    await checkScrolls('chat list', '.ph-screen .ph-chats', true);
+    await page.locator('[data-conv="Friday Night"]').click();
+    await expect(page.locator('.transcript').last()).toContainText('after carol left');
+    await page.waitForTimeout(300);
+    await checkScrolls('chat room', '.ph-screen .transcript');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Me' }).click();
+    await checkScrolls('Me', '.ph-me');
+    await page.getByRole('button', { name: 'Install MOL & notifications' }).click();
+    const help = page.locator('.notify-helper');
+    await expect(help).toContainText(name === 'iPhone' ? 'Add to Home Screen' : 'Install');
+    if (name === 'iPhone') await expect(help).toHaveAttribute('data-state', 'needs-install');
+    await help.getByRole('button', { name: 'Send test notification' }).click();
+    await expect(help).toContainText('no devices with notifications on');
+    await ctx.close();
+    if (b !== browser) await b.close();
+  }
 });
 
 test('people can change their display name and everyone sees it live', async () => {
