@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { errorText, get } from '../../lib/api.ts';
 import { type LibraryItem, libraryUrl, libraryVersion, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
 import { me } from '../../state/store.ts';
@@ -138,6 +138,22 @@ export function GifPicker({ onSend, onClose }: { onSend: (file: File) => void; o
   const icons = useIconEntries();
   const swipeStart = useRef<number | null>(null);
   useEffect(() => void searchAvailable().then(setCanSearch), []);
+  // On the desktop the picker opens upward inside the window: fit it in the space above the message box.
+  const [maxH, setMaxH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current as HTMLElement | null;
+    if (!el || isPhone()) return;
+    const fit = () => {
+      const anchor = el.parentElement?.getBoundingClientRect();
+      const box = (el.closest('.xp-body, .xp-window') as HTMLElement | null)?.getBoundingClientRect();
+      if (anchor && box) setMaxH(Math.max(160, Math.min(420, anchor.top - box.top - 4)));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    const win = el.closest('.xp-window');
+    if (win) ro.observe(win);
+    return () => ro.disconnect();
+  }, []);
   const reload = () => void listLibrary('picture').then(setPictures).catch((e) => setMsg(errorText(e)));
   useEffect(reload, [libraryVersion.value]);
 
@@ -190,7 +206,7 @@ export function GifPicker({ onSend, onClose }: { onSend: (file: File) => void; o
       ref={ref}
       role="dialog"
       aria-label="GIFs and pictures"
-      style={{ bottom: '100%', left: '4px' }}
+      style={{ bottom: '100%', left: '4px', ...(maxH ? { maxHeight: `${maxH}px` } : {}) }}
       onTouchStart={(e) => void (swipeStart.current = (e.target as HTMLElement).closest('.gp-tabs') ? e.touches[0].clientY : null)}
       onTouchEnd={(e) => {
         if (swipeStart.current !== null && e.changedTouches[0].clientY - swipeStart.current > 60) onClose();
