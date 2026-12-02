@@ -98,6 +98,7 @@ Push notifications can't be tested in an emulator, so check them by hand after a
 
 - **iPhone (iOS 16.4+):** open the site in Safari → Share → **Add to Home Screen** → open MOL from the new icon → Me → **Install MOL & notifications** → **Turn on notifications** → allow → **Send test notification**. Then lock the phone, have a friend IM you, and check the notification arrives and opens that IM, with the unread count on the app icon.
 - **Android (Chrome):** open the site → Me → **Install MOL & notifications** → **Install MOL** (or ⋮ → Install app) → open the installed app → **Turn on notifications** → allow → **Send test notification**. Then switch to another app, have a friend IM you, and tap the notification.
+- **Typing and pictures (installed app, iPhone and Android):** open an IM and tap the message box. The header, the newest messages and the box you're typing in should all stay on screen above the keyboard, and the chat should scroll when you drag it. Tap a picture: it opens full screen on black. Pinch or double-tap to zoom, swipe left/right for other pictures, swipe down or tap ✕ to close, and use Save/Share.
 - Notifications only say "You have a new IM" (never the text), skip devices where MOL is on screen, and come at most once per chat every 15 seconds.
 
 ### Upgrades keep your data
