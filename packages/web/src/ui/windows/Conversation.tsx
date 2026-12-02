@@ -5,7 +5,7 @@ import { isEmptyRich, SMILEYS } from '@mol/shared/rich';
 import { meterColor, meterLevel, METER_BARS, refill, sendCost, waitMs } from '@mol/shared/rate';
 import { errorText } from '../../lib/api.ts';
 import { domToRich, runCss } from '../../lib/editor.ts';
-import { formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
+import { downloadToBlob, formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
 import { isImage, prepareImage } from '../../lib/images.ts';
 import { type LibraryItem, libraryUrl, libraryVersion, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
 import {
@@ -114,6 +114,24 @@ function FileCard({ file, convId, msgId }: { file: FileRef; convId: string; msgI
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
   const isPic = file.mime.startsWith('image/');
+  // Thumbnails are still frames, so small GIFs are decrypted right away and shown animated in the chat.
+  const [animated, setAnimated] = useState<string | null>(null);
+  useEffect(() => {
+    if (file.mime !== 'image/gif' || file.size > 3 * 1024 * 1024) return;
+    let url: string | null = null;
+    let live = true;
+    void downloadToBlob(file)
+      .then((b) => {
+        url = URL.createObjectURL(b);
+        if (live) setAnimated(url);
+        else URL.revokeObjectURL(url);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file.id]);
   const run = async (fn: () => Promise<void>) => {
     setError('');
     setProgress(0);
@@ -132,7 +150,7 @@ function FileCard({ file, convId, msgId }: { file: FileRef; convId: string; msgI
       {file.thumb && (
         <img
           class="thumb"
-          src={`data:image/jpeg;base64,${file.thumb}`}
+          src={animated ?? `data:image/jpeg;base64,${file.thumb}`}
           alt={file.name}
           onClick={() => view()}
           title="Open full picture"

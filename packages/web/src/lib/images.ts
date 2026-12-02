@@ -23,6 +23,15 @@ function draw(bmp: ImageBitmap, max: number): HTMLCanvasElement {
 const toBlob = (c: HTMLCanvasElement, type: string, q: number) =>
   new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), type, q));
 
+/** GIFs, and WebP/PNG files that contain animation (re-encoding them through a canvas would keep one frame). */
+export async function isAnimated(file: Blob): Promise<boolean> {
+  if (file.type === 'image/gif') return true;
+  if (file.type !== 'image/webp' && file.type !== 'image/png') return false;
+  const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
+  const text = new TextDecoder('latin1').decode(head);
+  return file.type === 'image/webp' ? text.includes('ANIM') : text.includes('acTL');
+}
+
 export function isImage(file: { type: string }): boolean {
   return /^image\/(png|jpe?g|gif|webp|heic|heif|avif|bmp)$/i.test(file.type);
 }
@@ -37,8 +46,8 @@ export async function prepareImage(
   const thumb = await blobToB64(thumbBlob);
   const w = bmp.width;
   const h = bmp.height;
-  // Keep animated GIFs and already-small images as they are.
-  if (file.type === 'image/gif' || (Math.max(w, h) <= SHRINK_MAX && file.size < 1.5 * 1024 * 1024)) {
+  // Keep animations (GIF, animated WebP/PNG) and already-small images exactly as they are.
+  if ((await isAnimated(file)) || (Math.max(w, h) <= SHRINK_MAX && file.size < 1.5 * 1024 * 1024)) {
     bmp.close();
     return { blob: file, name: file.name, mime: file.type, thumb, w, h };
   }

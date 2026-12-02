@@ -273,6 +273,9 @@ test('encrypted files and pictures arrive intact', async () => {
   await maxIm.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'frog.gif', mimeType: 'image/gif', buffer: png });
   await expect(bobIm.locator('.file-card', { hasText: 'frog.gif' }).locator('img.thumb')).toBeVisible({ timeout: 30_000 });
 
+  // GIFs play animated right in the chat (decrypted on the device), not as a still thumbnail.
+  await expect(bobIm.locator('.file-card', { hasText: 'frog.gif' }).locator('img.thumb')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 });
+
   // Clicking a picture opens MOL's picture viewer with the decrypted image (no pop-up tab).
   await bobIm.locator('.file-card', { hasText: 'frog.gif' }).locator('img.thumb').click();
   const viewer = win(bob, 'picture');
@@ -542,6 +545,21 @@ test('MOL Messenger mode is touch friendly and can switch back', async ({}, test
   await expect((await imWindow(max)).locator('.transcript')).toContainText('sent from my phone');
 
   await expect(page.locator('.transcript .msg-icon').first()).toHaveCSS('width', '40px');
+  // The smiley picker is a compact sheet above the message box, not a huge mostly-empty list.
+  await page.getByRole('button', { name: 'Formatting' }).tap();
+  await page.locator('button[title="Insert smiley"]').tap();
+  const sheet = page.getByRole('dialog', { name: 'Smileys' });
+  const shb = (await sheet.boundingBox())!;
+  expect(shb.height).toBeLessThanOrEqual(780 * 0.4 + 1);
+  expect(shb.y).toBeGreaterThan(780 * 0.3);
+  const cell = (await sheet.locator('button').first().boundingBox())!;
+  expect(cell.height).toBeGreaterThanOrEqual(44);
+  const lastCell = (await sheet.locator('button').last().boundingBox())!;
+  expect(shb.y + shb.height - (lastCell.y + lastCell.height)).toBeLessThan(20);
+  await page.locator('.ph-bar').tap();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: 'Formatting' }).tap();
+
   // Tapping a picture opens it full screen.
   await page.locator('.file-card', { hasText: 'frog.gif' }).locator('img.thumb').tap();
   const stage = page.locator('[data-viewer] .pic-stage');

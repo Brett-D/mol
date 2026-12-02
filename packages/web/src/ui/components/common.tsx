@@ -208,10 +208,23 @@ export function ActionMenu({
   );
 }
 
+/** On phones, pickers close when swiped down. */
+function useSwipeDown(onClose: () => void) {
+  const start = useRef<number | null>(null);
+  return {
+    onTouchStart: (e: TouchEvent) => void (start.current = e.touches[0].clientY),
+    onTouchEnd: (e: TouchEvent) => {
+      if (start.current !== null && isPhone() && e.changedTouches[0].clientY - start.current > 60) onClose();
+      start.current = null;
+    },
+  };
+}
+
 export function SmileyPicker({ onPick, onClose, style }: { onPick: (id: string) => void; onClose: () => void; style?: Record<string, string> }) {
   const ref = useOutsideClose(true, onClose);
+  const swipe = useSwipeDown(onClose);
   return (
-    <div class="picker smileys" ref={ref} style={style}>
+    <div class="picker smileys" ref={ref} style={style} role="dialog" aria-label="Smileys" {...swipe}>
       {SMILEYS.map((s) => (
         <button
           key={s.id}
@@ -237,8 +250,9 @@ export const PALETTE = [
 
 export function ColorPicker({ onPick, onClose, style }: { onPick: (c: string) => void; onClose: () => void; style?: Record<string, string> }) {
   const ref = useOutsideClose(true, onClose);
+  const swipe = useSwipeDown(onClose);
   return (
-    <div class="picker colors" ref={ref} style={style}>
+    <div class="picker colors" ref={ref} style={style} {...swipe}>
       {PALETTE.map((c) => (
         <button
           key={c}
