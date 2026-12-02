@@ -802,7 +802,14 @@ test('the server never stored any plaintext', async () => {
       const p = path.join(dir, f.name);
       if (f.isDirectory()) scan(p);
       else {
-        const buf = fs.readFileSync(p);
+        // SQLite's journal can vanish between listing and reading; files that still exist are all checked.
+        let buf: Buffer;
+        try {
+          buf = fs.readFileSync(p);
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue;
+          throw e;
+        }
         for (const marker of [SECRET, FILE_SECRET, 'room message one', 'Gone fishing', 'sent from my phone', 'Welcome to the MOL Lounge']) {
           if (buf.includes(Buffer.from(marker))) hits.push(`${f.name}: ${marker}`);
         }
