@@ -11,7 +11,8 @@
     "./names": "./src/names.ts",
     "./content": "./src/content.ts",
     "./rate": "./src/rate.ts",
-    "./bomber": "./src/bomber/sim.ts"
+    "./bomber": "./src/bomber/sim.ts",
+    "./bash": "./src/bash/index.ts"
   },
   "dependencies": {
     "libsodium-wrappers-sumo": "^0.8.4",
