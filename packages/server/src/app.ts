@@ -16,6 +16,7 @@ import { libraryRoutes } from './routes/library.ts';
 import { wallpaperRoutes } from './routes/wallpaper.ts';
 import { soundRoutes } from './routes/sounds.ts';
 import { nameRoutes } from './routes/names.ts';
+import { gifRoutes } from './routes/gifs.ts';
 import { LobbyManager } from './games/lobbies.ts';
 import { registerPublicGames } from './games/registry.ts';
 import { socialRoutes } from './routes/social.ts';
@@ -136,6 +137,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   wallpaperRoutes(app, ctx);
   soundRoutes(app, ctx);
   nameRoutes(app, ctx);
+  gifRoutes(app, ctx);
   registerPublicGames(ctx.lobbies);
   app.get('/api/games/public', async (req) => {
     requireUser(ctx, req);

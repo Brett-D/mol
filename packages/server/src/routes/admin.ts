@@ -7,6 +7,7 @@ import { type Ctx, getUser, requireAdmin } from '../session.ts';
 import { libraryWithdrawn } from './library.ts';
 import { fail, newToken, sha256 } from '../util.ts';
 import { signupMode } from './auth.ts';
+import { gifRating } from './gifs.ts';
 import { deleteConversation } from './convs.ts';
 import { broadcastUser } from './social.ts';
 
@@ -105,13 +106,21 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx): void {
 
   app.get('/api/admin/settings', async (req) => {
     requireAdmin(ctx, req);
-    return { signupMode: signupMode(ctx), signupLink: `${cfg.publicUrl}/?join=${getSetting(db, 'signup_token')}` };
+    return {
+      signupMode: signupMode(ctx),
+      signupLink: `${cfg.publicUrl}/?join=${getSetting(db, 'signup_token')}`,
+      gifSearch: getSetting(db, 'gif_search') !== '0',
+      gifSearchAvailable: !!cfg.giphyApiKey,
+      gifRating: gifRating(ctx),
+    };
   });
 
   app.put('/api/admin/settings', async (req) => {
     requireAdmin(ctx, req);
     const b = AdminSettingsBody.parse(req.body);
-    setSetting(db, 'signup_mode', b.signupMode);
+    if (b.signupMode) setSetting(db, 'signup_mode', b.signupMode);
+    if (b.gifSearch !== undefined) setSetting(db, 'gif_search', b.gifSearch ? '1' : '0');
+    if (b.gifRating) setSetting(db, 'gif_rating', b.gifRating);
     return { ok: true };
   });
 

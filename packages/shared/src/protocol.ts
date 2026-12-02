@@ -123,7 +123,12 @@ export const AdminInviteBody = z.object({
 });
 export const SignupModes = ['invite', 'open', 'both', 'closed'] as const;
 export type SignupMode = (typeof SignupModes)[number];
-export const AdminSettingsBody = z.object({ signupMode: z.enum(SignupModes) });
+export const AdminSettingsBody = z.object({
+  signupMode: z.enum(SignupModes).optional(),
+  /** GIF search through GIPHY (only works when the server has a GIPHY_API_KEY). */
+  gifSearch: z.boolean().optional(),
+  gifRating: z.enum(['g', 'pg', 'pg-13', 'r']).optional(),
+});
 export const AdminPurgeBody = z.object({ before: z.number().int().min(0), files: z.boolean().default(true) });
 
 /** Away messages and idle state are shared with everyone (like the original service), so they are plaintext. */

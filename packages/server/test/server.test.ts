@@ -854,6 +854,77 @@ describe('public game lobbies', () => {
   });
 });
 
+describe('GIF search (GIPHY proxy)', () => {
+  it('is off without a key; proxies search with caching, rating and the media host check', async () => {
+    expect((await alice.req('GET', '/api/gifs/config')).body).toEqual({ search: false });
+    expect((await alice.req('GET', '/api/gifs/search?q=cat')).status).toBe(404);
+
+    const http = await import('node:http');
+    const hits: URL[] = [];
+    const fake = http.createServer((req, res) => {
+      const u = new URL(req.url!, 'http://x');
+      hits.push(u);
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          data: [
+            {
+              id: 'abc',
+              title: 'Cat GIF',
+              images: {
+                downsized: { url: 'https://media2.giphy.com/media/abc/giphy.gif', width: '320', height: '240' },
+                fixed_width_small: { url: 'https://media2.giphy.com/media/abc/100w.gif', width: '100', height: '75' },
+              },
+            },
+          ],
+          pagination: { total_count: 500, count: 1, offset: Number(u.searchParams.get('offset')) },
+        }),
+      );
+    });
+    await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
+    const cfg = built.ctx.cfg;
+    cfg.giphyApiKey = 'test-key';
+    cfg.giphyApiBase = `http://127.0.0.1:${(fake.address() as { port: number }).port}`;
+    try {
+      expect((await alice.req('GET', '/api/gifs/config')).body).toEqual({ search: true });
+      const r = await alice.req('GET', '/api/gifs/search?q=%20Funny%20%20CAT%20');
+      expect(r.status).toBe(200);
+      expect(r.body.items[0]).toMatchObject({ id: 'abc', title: 'Cat GIF', w: 320, h: 240 });
+      expect(r.body.items[0].full).toBe(`/api/gifs/media?u=${encodeURIComponent('https://media2.giphy.com/media/abc/giphy.gif')}`);
+      expect(r.body.next).toBe(1);
+      expect(hits[0].pathname).toBe('/v1/gifs/search');
+      expect(hits[0].searchParams.get('q')).toBe('funny cat');
+      expect(hits[0].searchParams.get('rating')).toBe('pg-13');
+      expect(hits[0].searchParams.get('api_key')).toBe('test-key');
+      // Same normalized query: served from the cache, and the key never reaches the client.
+      expect((await bob.req('GET', '/api/gifs/search?q=funny cat')).body.items).toHaveLength(1);
+      expect(hits).toHaveLength(1);
+      expect(JSON.stringify(r.body)).not.toContain('test-key');
+
+      // Admins pick the rating and can turn search off.
+      expect((await alice.req('PUT', '/api/admin/settings', { gifRating: 'g' })).status).toBe(403);
+      expect((await admin.req('PUT', '/api/admin/settings', { gifRating: 'g' })).status).toBe(200);
+      await alice.req('GET', '/api/gifs/trending');
+      expect(hits.at(-1)!.pathname).toBe('/v1/gifs/trending');
+      expect(hits.at(-1)!.searchParams.get('rating')).toBe('g');
+      expect((await admin.req('GET', '/api/admin/settings')).body).toMatchObject({ gifSearch: true, gifSearchAvailable: true, gifRating: 'g' });
+
+      // Media comes only from GIPHY's CDN.
+      for (const u of ['http://media2.giphy.com/x.gif', 'https://evil.com/x.gif', 'https://media.giphy.com.evil.com/x.gif', 'https://127.0.0.1/x']) {
+        expect((await alice.req('GET', `/api/gifs/media?u=${encodeURIComponent(u)}`)).status).toBe(400);
+      }
+
+      expect((await admin.req('PUT', '/api/admin/settings', { gifSearch: false })).status).toBe(200);
+      expect((await alice.req('GET', '/api/gifs/config')).body).toEqual({ search: false });
+      expect((await alice.req('GET', '/api/gifs/search?q=dog')).status).toBe(404);
+      await admin.req('PUT', '/api/admin/settings', { gifSearch: true, gifRating: 'pg-13' });
+    } finally {
+      cfg.giphyApiKey = null;
+      fake.close();
+    }
+  });
+});
+
 describe('files, admin and storage', () => {
   it('stores encrypted file blocks for members only', async () => {
     const im: Conversation = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;
