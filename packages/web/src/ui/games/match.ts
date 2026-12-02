@@ -2,7 +2,7 @@ import type { GameMsg } from '@mol/shared/content';
 import type { ChatMsg } from '../../state/store.ts';
 
 /** Most players a match allows, by game (kept here so this module has no UI imports). */
-const MAX_PLAYERS: Record<string, number> = { 'ski-race': 20 };
+const MAX_PLAYERS: Record<string, number> = { 'ski-race': 20, hangman: 20, dice: 6, bomber: 4 };
 
 export interface Match {
   convId: string;

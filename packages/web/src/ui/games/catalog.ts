@@ -77,6 +77,33 @@ export const GAMES: GameDef[] = [
       ],
     },
   },
+  {
+    id: 'hangman',
+    name: 'Hangman',
+    blurb: 'One player picks a secret word; everyone else guesses letters before the drawing is done.',
+    icon: svg('<rect width="32" height="32" fill="#fff"/><path d="M5 29h14M9 29V4h12v4" stroke="#6b4a2a" stroke-width="2.5" fill="none"/><circle cx="21" cy="11" r="3" fill="none" stroke="#000" stroke-width="1.5"/><path d="M21 14v7m0-5-3 3m3-3 3 3m-3 2-3 4m3-4 3 4" stroke="#000" stroke-width="1.5" fill="none"/>'),
+    size: [600, 480],
+    load: () => import('./Hangman.tsx'),
+    multi: { min: 2, max: 20 },
+  },
+  {
+    id: 'dice',
+    name: 'Five Dice',
+    blurb: 'Roll five dice up to three times a turn and fill your scorecard. Fair rolls everyone can check.',
+    icon: svg('<rect x="3" y="9" width="14" height="14" rx="3" fill="#fff" stroke="#000"/><rect x="15" y="4" width="14" height="14" rx="3" fill="#d22" stroke="#000"/><g fill="#000"><circle cx="7" cy="13" r="1.4"/><circle cx="10" cy="16" r="1.4"/><circle cx="13" cy="19" r="1.4"/></g><g fill="#fff"><circle cx="19" cy="8" r="1.4"/><circle cx="25" cy="8" r="1.4"/><circle cx="19" cy="14" r="1.4"/><circle cx="25" cy="14" r="1.4"/></g>'),
+    size: [620, 540],
+    load: () => import('./Dice.tsx'),
+    multi: { min: 2, max: 6 },
+  },
+  {
+    id: 'bomber',
+    name: 'Bomber Arena',
+    blurb: 'Drop bombs, blast through blocks and grab power-ups. Last one standing wins.',
+    icon: svg('<rect width="32" height="32" fill="#3a7d3a"/><rect x="2" y="2" width="8" height="8" fill="#888"/><rect x="22" y="22" width="8" height="8" fill="#888"/><circle cx="16" cy="18" r="8" fill="#111"/><rect x="18" y="6" width="3" height="6" fill="#777"/><circle cx="20.5" cy="5" r="2.5" fill="#ffb000"/><circle cx="13" cy="15" r="2" fill="#555"/>'),
+    size: [640, 580],
+    load: () => import('./Bomber.tsx'),
+    multi: { min: 2, max: 4 },
+  },
 ];
 
 /** Games for the Games folder (multiplayer-only games start from a chat). */
