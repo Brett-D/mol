@@ -7,6 +7,7 @@ import { buildApp, type BuiltApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { getSetting } from '../src/db.ts';
 import { PUSH_THROTTLE_MS, PushThrottle } from '../src/push.ts';
+import { bashModule, performersOn, recordSurvival } from '../src/games/bash/index.ts';
 import {
   cryptoReady,
   decryptMessage,
@@ -1068,6 +1069,43 @@ describe('files, admin and storage', () => {
     const s = await admin.req('GET', '/api/admin/stats');
     expect(s.body.users).toBe(6);
     expect(s.body.messages).toBeGreaterThan(5);
+  });
+});
+
+describe('Bachelor Bash', () => {
+  it('lets only admins switch the showroom performers off, and everyone can read it', async () => {
+    expect((await alice.req('GET', '/api/bash/settings')).body).toEqual({ performers: true });
+    expect((await alice.req('PUT', '/api/bash/settings', { performers: false })).status).toBe(403);
+    expect((await admin.req('PUT', '/api/bash/settings', { performers: false })).body).toEqual({ performers: false });
+    expect((await alice.req('GET', '/api/bash/settings')).body).toEqual({ performers: false });
+    // New rounds pick the switch up.
+    const off = bashModule.create({ seed: 1, mode: 'ffa.suite.10.25', room: 'public', emit: () => {} }, []);
+    off.join({ id: 'u', name: 'U' });
+    expect((off.snapshot('u') as { pf: unknown[] }).pf).toHaveLength(0);
+    await admin.req('PUT', '/api/bash/settings', { performers: true });
+    expect(performersOn(built.ctx.db)).toBe(true);
+  });
+
+  it('runs as a public game and records the best Survival wave per map and head count', async () => {
+    const inst = bashModule.create({ seed: 3, mode: 'survival.rooftop.hard', room: 'public', emit: () => {} }, [
+      { id: 'p1', name: 'Max' },
+      { id: 'p2', name: 'Bob' },
+    ]);
+    expect(bashModule.modes).toContain('survival.rooftop.hard');
+    inst.input('p1', { t: 'cmds', c: [{ s: 1, mx: 0, my: 1, yaw: 0, pitch: 0, b: 0, w: 0, v: 0 }] });
+    inst.input('p2', { evil: true });
+    // Nobody defends the Bachelor, so the mobs win eventually.
+    let res = null;
+    for (let i = 0; i < 20 * 60 * 10 && !res; i++) {
+      inst.tick();
+      res = inst.results();
+    }
+    expect(res?.map((r) => r.id).sort()).toEqual(['p1', 'p2']);
+    const board = (await alice.req('GET', '/api/bash/leaderboard')).body.board;
+    expect(board.rooftop['2'].wave).toBeGreaterThanOrEqual(1);
+    expect(board.rooftop['2'].names.sort()).toEqual(['Bob', 'Max']);
+    expect(recordSurvival(built.ctx.db, { map: 'rooftop', wave: 1, players: 2, names: ['x'] })).toBe(false);
+    expect((await new Client('nobody').req('GET', '/api/bash/leaderboard')).status).toBe(401);
   });
 });
 

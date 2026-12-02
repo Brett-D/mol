@@ -1,0 +1,734 @@
+/* Bachelor Bash */
+.bash-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #120c1c;
+  color: #fff;
+  font-family: Tahoma, Verdana, sans-serif;
+  font-size: 12px;
+  overflow: hidden;
+}
+/* On phones the game takes the whole screen, over the Messenger header and tabs. */
+.bash-phone.bash-playing,
+.bash-phone .bash-game {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+}
+.bash-menu {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 8px;
+  background: radial-gradient(circle at 20% 0%, #4a1f6e 0, #120c1c 60%);
+  overflow: auto;
+}
+.bash-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bash-title h1 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 1px;
+  color: #ffe14f;
+  text-shadow: 2px 2px 0 #e8336d, 4px 4px 0 #3a0f4a;
+  font-family: 'Arial Black', Impact, sans-serif;
+  text-transform: uppercase;
+}
+.bash-title-face {
+  width: 46px;
+  height: 60px;
+  image-rendering: pixelated;
+  border-radius: 50%;
+  border: 2px solid #ffe14f;
+  object-fit: cover;
+}
+.bash-tag {
+  color: #ff9ad9;
+  font-style: italic;
+}
+.bash-tabs {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.bash-tabs button {
+  background: #2a1a3a;
+  color: #ddd;
+  border: 1px solid #5a3a7a;
+  padding: 4px 10px;
+  cursor: pointer;
+  border-radius: 3px 3px 0 0;
+}
+.bash-tabs button.on {
+  background: #ffe14f;
+  color: #2a1a3a;
+  font-weight: bold;
+}
+.bash-play {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bash-play fieldset,
+.bash-settings {
+  border: 1px solid #5a3a7a;
+  border-radius: 4px;
+  padding: 6px 10px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+}
+.bash-play legend {
+  color: #ffe14f;
+  font-weight: bold;
+  padding: 0 4px;
+}
+.bash-play p {
+  margin: 0;
+  flex-basis: 100%;
+}
+.bash-root .muted {
+  color: #b9a8c9;
+}
+.bash-root label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bash-root label.check {
+  flex-basis: 100%;
+}
+.bash-root select,
+.bash-root input[type='number'] {
+  font: inherit;
+  max-width: 260px;
+}
+.bash-root input[type='number'] {
+  width: 52px;
+}
+.bash-go {
+  font-weight: bold;
+  padding: 4px 18px !important;
+}
+.bash-how {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  line-height: 1.45;
+}
+.bash-how h3 {
+  color: #ffe14f;
+  margin: 10px 0 4px;
+}
+.bash-how ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.bash-table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 4px 0 10px;
+}
+.bash-table th,
+.bash-table td {
+  text-align: left;
+  padding: 2px 6px;
+  border-bottom: 1px solid #3a2a4a;
+}
+.bash-table tr.me td {
+  color: #ffe14f;
+  font-weight: bold;
+}
+
+/* ---- game */
+.bash-game {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #000;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.bash-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: crosshair;
+}
+.bash-game > div,
+.bash-game > button {
+  font-family: 'Courier New', monospace;
+}
+.bash-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font-size: 20px;
+  text-shadow: 0 0 2px #000;
+  pointer-events: none;
+}
+.bash-cross[data-hit='1'] {
+  color: #ff4fd8;
+  font-size: 28px;
+}
+.bash-target {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 18px);
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: #ffe14f;
+  text-shadow: 1px 1px 0 #000;
+  pointer-events: none;
+}
+.bash-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, transparent 30%, rgba(60, 150, 255, 0.7));
+}
+.bash-flash[data-kind='blind'] {
+  background: #fff;
+}
+.bash-splash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255, 240, 180, 0.8) 0 8%, transparent 9%),
+    radial-gradient(circle at 70% 60%, rgba(255, 220, 120, 0.7) 0 10%, transparent 11%),
+    radial-gradient(circle at 40% 80%, rgba(255, 255, 255, 0.7) 0 6%, transparent 7%),
+    radial-gradient(circle at 85% 20%, rgba(255, 230, 150, 0.7) 0 7%, transparent 8%);
+}
+.bash-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 35%, rgba(70, 30, 0, 0.75) 100%);
+}
+.bash-disco {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: linear-gradient(45deg, rgba(255, 79, 216, 0.25), rgba(63, 240, 255, 0.25), rgba(255, 225, 79, 0.25));
+  animation: bash-disco 0.8s linear infinite;
+}
+.bash-disco.still {
+  animation: none;
+}
+@keyframes bash-disco {
+  50% {
+    filter: hue-rotate(180deg);
+  }
+}
+.bash-top {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-align: center;
+}
+.bash-clock {
+  background: rgba(0, 0, 0, 0.55);
+  padding: 3px 10px;
+  border-radius: 4px;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.bash-clock b {
+  font-size: 16px;
+  color: #ffe14f;
+}
+.bash-clock .mine {
+  color: #ffe14f;
+  font-weight: bold;
+}
+.bash-meter {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 4px 10px;
+  border-radius: 4px;
+  min-width: 240px;
+}
+.bash-portrait {
+  width: 34px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid #e8336d;
+  image-rendering: pixelated;
+}
+.bash-portrait.hurt {
+  border-color: #ff3a3a;
+  animation: bash-shake 0.2s linear infinite;
+}
+.bash-portrait.gold {
+  border-color: #ffe14f;
+  box-shadow: 0 0 8px #ffe14f;
+}
+@keyframes bash-shake {
+  25% {
+    transform: translateX(-2px) rotate(-3deg);
+  }
+  75% {
+    transform: translateX(2px) rotate(3deg);
+  }
+}
+.bash-meter-label {
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.bash-bar {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  min-width: 120px;
+}
+.bash-bar > div {
+  height: 100%;
+  background: #3a9be8;
+  transition: width 0.15s;
+}
+.bash-bar.thin {
+  height: 5px;
+  margin-top: 3px;
+}
+.bash-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+.bash-chips .chip {
+  background: rgba(255, 225, 79, 0.2);
+  border: 1px solid #ffe14f;
+  border-radius: 8px;
+  padding: 0 5px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.bash-feed {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  max-width: 40%;
+  pointer-events: none;
+  font-size: 11px;
+}
+.bash-feed div {
+  background: rgba(0, 0, 0, 0.45);
+  margin-bottom: 2px;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.bash-feed .mine {
+  color: #ffe14f;
+}
+.bash-banners {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-align: center;
+  width: 90%;
+}
+.bash-banner {
+  display: flex;
+  flex-direction: column;
+  animation: bash-pop 0.25s ease-out;
+  margin-bottom: 4px;
+}
+.bash-banner b {
+  font-family: 'Arial Black', Impact, sans-serif;
+  font-size: 22px;
+  color: #ffe14f;
+  text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
+}
+.bash-banner.bad b {
+  color: #6fd6f5;
+}
+.bash-banner.good b {
+  color: #ff9ad9;
+}
+.bash-banner small {
+  font-size: 12px;
+  text-shadow: 1px 1px 0 #000;
+}
+@keyframes bash-pop {
+  from {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+.bash-center {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.6);
+  padding: 6px 14px;
+  border-radius: 4px;
+  font-size: 15px;
+  pointer-events: none;
+}
+.bash-center.small {
+  font-size: 12px;
+  top: 58%;
+}
+.bash-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 26%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.6);
+  color: #9fe09f;
+  padding: 3px 10px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.bash-bottom-left {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 5px 8px;
+  border-radius: 4px;
+  min-width: 170px;
+}
+.bash-hp,
+.bash-buzz {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bash-hp span,
+.bash-buzz span {
+  width: 34px;
+  font-size: 10px;
+  color: #ccc;
+}
+.bash-hp b {
+  font-size: 18px;
+  width: 34px;
+}
+.bash-buzz .bash-bar > div {
+  background: linear-gradient(90deg, #f5c400, #ff8a2a, #e8336d);
+}
+.bash-buzz em {
+  font-size: 10px;
+  font-style: normal;
+  color: #ffd76a;
+}
+.bash-buzz[data-tier='wasted'] em {
+  color: #ff5fb8;
+  font-weight: bold;
+}
+.bash-cash {
+  color: #7ee08a;
+  font-weight: bold;
+  font-size: 14px;
+}
+.bash-bottom-right {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  text-align: right;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.bash-weapon b {
+  display: block;
+  color: #ffe14f;
+}
+.bash-weapon span {
+  font-size: 20px;
+  font-weight: bold;
+}
+.bash-slots {
+  display: flex;
+  gap: 2px;
+  margin-top: 3px;
+}
+.bash-slots button {
+  background: #2a1a3a;
+  color: #fff;
+  border: 1px solid #5a3a7a;
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+.bash-slots button small {
+  font-size: 8px;
+}
+.bash-slots button.on {
+  background: #ffe14f;
+  color: #2a1a3a;
+}
+.bash-slots button.off {
+  opacity: 0.35;
+}
+.bash-click {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(20, 10, 30, 0.85);
+  border: 2px solid #ffe14f;
+  color: #ffe14f;
+  font-size: 18px;
+  font-weight: bold;
+  padding: 12px 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bash-click small {
+  font-size: 11px;
+  color: #ccc;
+  font-weight: normal;
+}
+.bash-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 5, 20, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+}
+.bash-panel {
+  background: #1d1230;
+  border: 2px solid #5a3a7a;
+  border-radius: 6px;
+  padding: 10px 14px;
+  max-width: min(560px, 94%);
+  max-height: 90%;
+  overflow: auto;
+  font-family: Tahoma, Verdana, sans-serif;
+}
+.bash-panel h2 {
+  margin: 0 0 4px;
+  color: #ffe14f;
+}
+.bash-panel .bash-settings {
+  margin: 8px 0;
+}
+.bash-results li {
+  margin: 2px 0;
+}
+.bash-results b {
+  color: #ffe14f;
+  margin-left: 6px;
+}
+.bash-shop {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 4px;
+  margin: 8px 0;
+}
+.bash-shop .btn {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+}
+.bash-rotate {
+  text-align: center;
+  font-size: 16px;
+  z-index: 10;
+}
+.bash-rotate .btn {
+  display: block;
+  margin: 12px auto 0;
+}
+.bash-wheel {
+  position: relative;
+  width: min(80vh, 320px);
+  height: min(80vh, 320px);
+  border-radius: 50%;
+  background: rgba(40, 20, 60, 0.85);
+  border: 2px solid #ffe14f;
+}
+.bash-wheel button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 76px;
+  height: 52px;
+  background: #2a1a3a;
+  color: #fff;
+  border: 1px solid #5a3a7a;
+  border-radius: 8px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.bash-wheel button.on {
+  background: #ffe14f;
+  color: #2a1a3a;
+}
+.bash-wheel button:disabled {
+  opacity: 0.3;
+}
+
+/* ---- touch controls */
+.bash-touch {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+.bash-zone {
+  position: absolute;
+  bottom: 0;
+  top: 0;
+}
+.bash-zone.left {
+  left: 0;
+  width: 45%;
+}
+.bash-zone.right {
+  right: 0;
+  width: 55%;
+}
+.bash-stick-base,
+.bash-stick-knob {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.bash-stick-base {
+  width: 112px;
+  height: 112px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+}
+.bash-stick-knob {
+  width: 48px;
+  height: 48px;
+  background: rgba(255, 225, 79, 0.5);
+}
+.bash-touch .tb {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: rgba(30, 15, 45, 0.55);
+  color: #fff;
+  font-size: 20px;
+  width: 54px;
+  height: 54px;
+  touch-action: none;
+}
+.bash-touch .tb.fire {
+  right: 26px;
+  bottom: 70px;
+  width: 78px;
+  height: 78px;
+  font-size: 30px;
+  border-color: #6fd6f5;
+}
+.bash-touch .tb.jump {
+  right: 120px;
+  bottom: 30px;
+}
+.bash-touch .tb.use {
+  right: 120px;
+  bottom: 100px;
+}
+.bash-touch .tb.use[data-hot='1'] {
+  border-color: #7ee08a;
+  box-shadow: 0 0 10px #7ee08a;
+}
+.bash-touch .tb.dash {
+  right: 180px;
+  bottom: 60px;
+}
+.bash-touch .tb.wheel {
+  right: 36px;
+  bottom: 168px;
+  width: 46px;
+  height: 46px;
+}
+.bash-menu-btns {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+}
+.bash-menu-btns button {
+  background: rgba(30, 15, 45, 0.7);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: inherit;
+}
+.bash-touch ~ .bash-bottom-right .bash-slots,
+.bash-game:has(.bash-touch) .bash-slots {
+  display: none;
+}
+.bash-game:has(.bash-touch) .bash-bottom-right {
+  bottom: auto;
+  top: 40px;
+}
+
+.bash-crt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
+  mix-blend-mode: multiply;
+}
+
+/* ---- public lobby */
+.bash-lobby h3.bash-status {
+  color: #ffe14f;
+  margin: 4px 0;
+}
+.bash-members {
+  margin: 0;
+  padding-left: 18px;
+  columns: 2;
+}
+.bash-members .me {
+  color: #ffe14f;
+  font-weight: bold;
+}

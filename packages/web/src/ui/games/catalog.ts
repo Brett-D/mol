@@ -127,6 +127,27 @@ export const GAMES: GameDef[] = [
     load: () => import('./BomberRoyale.tsx'),
     public: true,
   },
+  {
+    id: 'bash',
+    name: 'Bachelor Bash',
+    blurb: 'Bachelor-party 3D shooter: soak your friends, dodge beer grenades, protect the Bachelor. Up to 20 players.',
+    icon: svg('<rect width="32" height="32" rx="4" fill="#2a1240"/><rect x="6" y="9" width="12" height="18" fill="#c9a227"/><rect x="6" y="8" width="12" height="2" fill="#ccc"/><rect x="6" y="14" width="12" height="6" fill="#fff"/><rect x="10" y="16" width="4" height="2" fill="#c8102e"/><rect x="20" y="4" width="2" height="2" fill="#ff4fd8"/><rect x="25" y="7" width="2" height="2" fill="#3ff0ff"/><rect x="22" y="11" width="2" height="2" fill="#ffe14f"/><rect x="27" y="14" width="2" height="2" fill="#2fbf71"/><rect x="19" y="17" width="2" height="2" fill="#ff8a2a"/>'),
+    size: [820, 560],
+    load: () => import('./bash/Bash.tsx'),
+    public: true,
+    multi: {
+      min: 1,
+      max: 20,
+      modes: [
+        { id: 'ffa.suite.10.25', name: 'Free-for-all: Vegas Hotel Suite' },
+        { id: 'ffa.rooftop.10.25', name: 'Free-for-all: Rooftop Pool Party' },
+        { id: 'teams.suite.10.50', name: "Teams: Groom's Crew vs Best Man's Crew (Suite)" },
+        { id: 'teams.rooftop.10.50', name: "Teams: Groom's Crew vs Best Man's Crew (Rooftop)" },
+        { id: 'survival.suite.normal', name: 'Survival: Protect the Bachelor (Suite)' },
+        { id: 'survival.rooftop.normal', name: 'Survival: Protect the Bachelor (Rooftop)' },
+      ],
+    },
+  },
 ];
 
 /** Games for the Games folder: one-player games and public lobbies (other multiplayer games start from a chat). */

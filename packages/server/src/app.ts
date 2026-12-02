@@ -26,6 +26,7 @@ import { type Ctx, requireUser } from './session.ts';
 import { HttpError, newToken } from './util.ts';
 import { SendThrottle } from './warn.ts';
 import { wsRoutes } from './ws.ts';
+import { bashRoutes } from './games/bash/index.ts';
 import path from 'node:path';
 
 export interface BuiltApp {
@@ -147,6 +148,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
     requireUser(ctx, req);
     return ctx.lobbies.summary();
   });
+  bashRoutes(app, ctx);
   wsRoutes(app, ctx);
 
   if (fs.existsSync(path.join(cfg.webDist, 'index.html'))) {
