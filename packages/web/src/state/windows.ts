@@ -102,6 +102,10 @@ function place(kind: WinKind, w: number, h: number): { x: number; y: number } {
   };
 }
 
+/** Must-acknowledge dialogs (the recovery code) stay above every other window until they're closed. */
+const ON_TOP: ReadonlySet<WinKind> = new Set<WinKind>(['recovery-code']);
+const onTopWin = () => wins.value.find((w) => ON_TOP.has(w.kind));
+
 export function openWin(
   kind: WinKind,
   props: Record<string, any> = {},
@@ -120,7 +124,8 @@ export function openWin(
   const vh = typeof window === 'undefined' ? 768 : window.innerHeight - 30;
   const ww = Math.min(w, vw - 16);
   const hh = Math.min(h, vh - 16);
-  const focus = opts.focus !== false;
+  // Windows that open while the recovery code is showing (e.g. a room from a share link) go behind it.
+  const focus = opts.focus !== false && (ON_TOP.has(kind) || !onTopWin());
   // A background window goes just under the active one (which is lifted above it), never on top.
   const active = focus ? null : activeWin.value;
   const win: Win = {
@@ -149,6 +154,8 @@ export function focusWin(id: string): void {
   if (!w) return;
   if (w.z === zTop && !w.min && !w.flash) return;
   updateWin(id, { z: ++zTop, min: false, flash: false });
+  const top = onTopWin();
+  if (top && top.id !== id) updateWin(top.id, { z: ++zTop });
 }
 
 export function closeWin(id: string): void {
