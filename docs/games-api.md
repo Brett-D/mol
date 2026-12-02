@@ -57,7 +57,8 @@ interface PgInstance {
 
 Lifecycle (in `packages/server/src/games/lobbies.ts`, owned by the framework):
 
-1. `waiting` until `minPlayers` are in the lobby, then `countdown` for `countdownSec`.
+1. `waiting` until `minPlayers` are in the lobby, then `countdown` for `countdownSec`. The round's
+   `seed` is in `PgLobbyState` from the countdown on (and is the `ctx.seed` the round gets).
 2. `playing`: `create()` with the first `maxPlayers` members; `tick()` runs on a timer at `tickHz`;
    every `snapEvery` ticks each member (players and spectators) gets `snapshot(theirId)`.
    Inputs are dropped above 60 per second per player.

@@ -307,6 +307,8 @@ export interface PgLobbyState {
   /** Who's in the current round. */
   playing: string[];
   countdownEndsAt: number | null;
+  /** The coming round's seed, known from the countdown on (so clients can build the course early). */
+  seed?: number | null;
   round: number;
   /** Last round's ranking (shown during 'results'). */
   results: { id: string; score: string }[] | null;

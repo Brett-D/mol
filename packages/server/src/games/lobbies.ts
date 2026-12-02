@@ -19,6 +19,7 @@ class Lobby {
   round = 0;
   results: PgRanking[] | null = null;
   countdownEndsAt: number | null = null;
+  private seed: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loop: ReturnType<typeof setInterval> | null = null;
   private tickNo = 0;
@@ -44,6 +45,7 @@ class Lobby {
       members: [...this.members.values()],
       playing: [...this.playing],
       countdownEndsAt: this.countdownEndsAt,
+      seed: this.phase === 'countdown' || this.phase === 'playing' ? this.seed : null,
       round: this.round,
       results: this.results,
       min: this.mod.minPlayers,
@@ -106,6 +108,7 @@ class Lobby {
   private maybeCountdown() {
     if (this.phase !== 'waiting' || this.members.size < this.mod.minPlayers) return;
     this.phase = 'countdown';
+    this.seed = Math.floor(Math.random() * 0x7fffffff) + 1;
     this.countdownEndsAt = Date.now() + this.mod.countdownSec * 1000;
     this.clearTimer();
     this.timer = setTimeout(() => this.startRound(), this.mod.countdownSec * 1000);
@@ -128,7 +131,7 @@ class Lobby {
     this.tickNo = 0;
     this.roundStarted = Date.now();
     this.playing = new Set(players.map((p) => p.id));
-    const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
+    const seed = this.seed ?? Math.floor(Math.random() * 0x7fffffff) + 1;
     this.inst = this.mod.create(
       {
         seed,

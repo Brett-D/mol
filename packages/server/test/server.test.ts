@@ -838,6 +838,8 @@ describe('public game lobbies', () => {
     await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'countdown'));
     await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'playing' && m.lobby.playing.length === 2));
     await waitFor(() => got.some((m) => m.t === 'pg-snap' && m.game === 'test-count' && m.snap.ticks > 2));
+    const cdSeed = got.find((m) => m.t === 'pg-lobby' && m.lobby.phase === 'countdown').lobby.seed;
+    expect(got.find((m) => m.t === 'pg-snap').snap.seed).toBe(cdSeed);
     for (let i = 0; i < 3; i++) a.send(JSON.stringify({ t: 'pg-in', game: 'test-count', input: { add: 99 } }));
     await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'results'));
     const res = got.find((m) => m.t === 'pg-lobby' && m.lobby.phase === 'results').lobby.results;
