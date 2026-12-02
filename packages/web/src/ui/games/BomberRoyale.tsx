@@ -448,7 +448,7 @@ export default function BomberRoyale() {
   const fresh = !!cl.f && (!playing || typeof lobby?.seed !== 'number' || cl.f.w.seed === lobby.seed);
   const showWorld = !!cl.f && cl.f.synced && fresh;
   const panel = lobby && (lobby.phase !== 'playing' || !showWorld) && <LobbyPanel lobby={lobby} cl={cl} />;
-  if (pg.displaced) return <Displaced pg={pg} name="Bomber Royale" />;
+  if (pg.displaced || pg.error) return <Displaced pg={pg} name="Bomber Royale" />;
   return (
     <div class={`bomb-root bomb-royale${phone ? ' bomb-phone' : ''}`}>
       {!lobby ? (

@@ -28,12 +28,13 @@ interface GifPage {
   busy?: true;
 }
 
-const RECENT_KEY = 'mol.gif.recent';
+/** Per account, so people sharing a browser don't see each other's picks. */
+const recentKey = () => `mol.gif.recent.${me.value?.id ?? ''}`;
 const RECENT_MAX = 24;
 
 function loadRecent(): Pickable[] {
   try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    const v = JSON.parse(localStorage.getItem(recentKey()) ?? '[]');
     return Array.isArray(v) ? v.filter((x) => x && typeof x.src === 'string' && x.src.startsWith('/')).slice(0, RECENT_MAX) : [];
   } catch {
     return [];
@@ -42,7 +43,7 @@ function loadRecent(): Pickable[] {
 function remember(p: Pickable) {
   const list = [p, ...loadRecent().filter((x) => x.src !== p.src)].slice(0, RECENT_MAX);
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    localStorage.setItem(recentKey(), JSON.stringify(list));
   } catch {
     /* storage full or blocked */
   }

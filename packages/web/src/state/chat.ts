@@ -586,6 +586,7 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
     case 'pg-event':
     case 'pg-summary':
     case 'pg-left':
+    case 'pg-error':
       handlePgMessage(msg);
       break;
     case 'rate':

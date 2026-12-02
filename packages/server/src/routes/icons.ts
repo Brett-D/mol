@@ -54,10 +54,16 @@ export function iconRoutes(app: FastifyInstance, ctx: Ctx): void {
   });
 
   app.get('/api/icons/popular', async (req) => {
-    requireUser(ctx, req);
+    const a = requireUser(ctx, req);
+    // Library items only when this person can see them (private ones stay private, even their ids).
     const rows = db
-      .prepare('SELECT key, COUNT(*) AS people, SUM(n) AS picks FROM icon_picks GROUP BY key ORDER BY people DESC, picks DESC LIMIT 1000')
-      .all() as { key: string; people: number; picks: number }[];
+      .prepare(
+        `SELECT p.key, COUNT(*) AS people, SUM(p.n) AS picks FROM icon_picks p
+         LEFT JOIN library l ON p.key = 'lib:' || l.id
+         WHERE p.key LIKE 'b:%' OR (l.id IS NOT NULL AND (l.shared = 1 OR l.owner_id = ?))
+         GROUP BY p.key ORDER BY people DESC, picks DESC LIMIT 1000`,
+      )
+      .all(a.user.id) as { key: string; people: number; picks: number }[];
     // One number per key: people first, picks as a fraction for ties.
     return Object.fromEntries(rows.map((r) => [r.key, r.people + Math.min(r.picks, 999) / 1000]));
   });

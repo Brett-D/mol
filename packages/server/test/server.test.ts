@@ -545,6 +545,11 @@ describe('shared library', () => {
     expect((await bob.req('GET', '/api/library?kind=icon')).body.map((i: { id: string }) => i.id)).not.toContain(mine.body.id);
     expect((await bob.req('GET', `/api/library/${mine.body.id}/data`)).status).toBe(404);
     expect((await alice.req('GET', `/api/library/${mine.body.id}/data`)).status).toBe(200);
+    // Picking a private icon counts for its owner, but its id never shows up in anyone else's Popular list.
+    expect((await alice.req('POST', '/api/icons/pick', { key: `lib:${mine.body.id}` })).status).toBe(200);
+    expect((await bob.req('POST', '/api/icons/pick', { key: `lib:${mine.body.id}` })).status).toBe(404);
+    expect((await alice.req('GET', '/api/icons/popular')).body).toHaveProperty(`lib:${mine.body.id}`);
+    expect((await bob.req('GET', '/api/icons/popular')).body).not.toHaveProperty(`lib:${mine.body.id}`);
     const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(40)]);
     expect((await alice.req('POST', '/api/library?kind=sound&name=Welcome&shared=0', undefined, webm)).body.mime).toBe('audio/webm');
   });
@@ -830,7 +835,7 @@ describe('public game lobbies', () => {
     const got: any[] = [];
     a.on('message', (d) => got.push(JSON.parse(String(d))));
     a.send(JSON.stringify({ t: 'pg-join', game: 'nope' }));
-    await waitFor(() => got.some((m) => m.t === 'error' && m.code === 'no_such_game'));
+    await waitFor(() => got.some((m) => m.t === 'pg-error' && m.code === 'no_such_game' && m.game === 'nope' && m.room === 'public'));
     a.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
     await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.members.length === 1 && m.lobby.phase === 'waiting'));
     await waitFor(() => seen.some((m) => m.t === 'pg-summary' && m.games.some((g: any) => g.game === 'test-count' && g.members === 1)));

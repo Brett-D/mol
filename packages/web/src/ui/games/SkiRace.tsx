@@ -632,7 +632,7 @@ function OpenRace() {
   const names = new Map((lobby?.members ?? []).map((m) => [m.id, m.name]));
   const name = (id: string) => names.get(id) || userName(id);
 
-  if (pg.displaced) return <Displaced pg={pg} name="MOL Ski Open" />;
+  if (pg.displaced || pg.error) return <Displaced pg={pg} name="MOL Ski Open" />;
   if (!lobby) return <div class="pad ski-open-wait">Joining MOL Ski Open...</div>;
   const mode = asRaceMode(course?.mode ?? lobby.mode);
   const board = <PublicLeaderboard game="ski-open" mode={lobby.mode} refresh={lobby.round} />;

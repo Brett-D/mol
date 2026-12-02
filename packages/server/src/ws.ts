@@ -60,7 +60,7 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
           break;
         case 'pg-join': {
           const r = ctx.lobbies.join(userId, msg.game, msg.room, msg.mode, socket);
-          if (r !== 'ok') socket.send(JSON.stringify({ t: 'error', code: r }));
+          if (r !== 'ok') socket.send(JSON.stringify({ t: 'pg-error', game: msg.game, room: msg.room, code: r }));
           break;
         }
         case 'pg-leave':

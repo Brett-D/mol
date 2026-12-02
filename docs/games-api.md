@@ -87,7 +87,8 @@ Server → client:
 { t: 'pg-snap',    game, room, tick, snap }
 { t: 'pg-event',   game, room, event }
 { t: 'pg-summary', games: PgSummary[] }    // to everyone, when a public lobby's head count changes
-{ t: 'error', code: 'no_such_game' | 'full' }
+{ t: 'pg-error',   game, room, code: 'no_such_game' | 'full' }   // join failed
+{ t: 'pg-left',    game, room }   // another tab/device of this account joined a different lobby
 ```
 
 `GET /api/games/public` returns the current `PgSummary[]`.

@@ -23,6 +23,14 @@ const key = (game: string, room: string) => `${game}\u0000${room}`;
  * taking turns on every reconnect.
  */
 const activePg = signal<string | null>(null);
+/** Lobbies this device couldn't join ('full', ...), until it tries again. */
+const joinErrors = signal<Map<string, string>>(new Map());
+const clearError = (k: string) => {
+  if (!joinErrors.value.has(k)) return;
+  const next = new Map(joinErrors.value);
+  next.delete(k);
+  joinErrors.value = next;
+};
 
 /** Lobbies this window is in (no "join us" toasts for those). */
 const joined = new Set<string>();
@@ -72,6 +80,11 @@ function maybeToast(prev: PgSummary[], next: PgSummary[]) {
 export function handlePgMessage(msg: { t: string; [k: string]: any }): void {
   // Another tab or device moved this account to a different lobby: this window is displaced.
   if (msg.t === 'pg-left' && activePg.value === key(msg.game, msg.room)) activePg.value = null;
+  if (msg.t === 'pg-error') {
+    const next = new Map(joinErrors.value);
+    next.set(key(msg.game, msg.room), msg.code);
+    joinErrors.value = next;
+  }
   if (msg.t === 'pg-summary') {
     maybeToast(pgSummary.value, msg.games);
     pgSummary.value = msg.games;
@@ -95,6 +108,8 @@ export interface PublicGame {
   lobby: PgLobbyState | null;
   /** Another window took over this player's lobby; `rejoin` takes it back. */
   displaced: boolean;
+  /** Why joining failed ('full', 'no_such_game'); `rejoin` tries again. */
+  error: string | null;
   rejoin: () => void;
   /** Sends this player's input (the game decides the shape; keep it small, ≤ 60 per second). */
   input: (input: unknown) => void;
@@ -119,6 +134,7 @@ export function usePublicGame(
     const offEvent = listen<EventListener>(eventListeners, k, (e) => h.current.onEvent?.(e));
     joined.add(k);
     activePg.value = k;
+    clearError(k);
     sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
     // Rejoin after a reconnect (the server drops players whose connection closed), unless displaced.
     const rejoin = () => activePg.value === k && sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
@@ -140,8 +156,10 @@ export function usePublicGame(
   return {
     lobby: displaced ? null : (lobbies.value.get(k) ?? null),
     displaced,
+    error: joinErrors.value.get(k) ?? null,
     rejoin: () => {
       activePg.value = k;
+      clearError(k);
       sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
     },
     input: (input) => sendWs({ t: 'pg-in', game, room, input }),
