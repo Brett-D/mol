@@ -868,6 +868,16 @@ describe('public game lobbies', () => {
     await new Promise((r) => setTimeout(r, 150));
     expect(lobbies.lobby('test-count')?.members.has(admin.id)).toBe(true);
 
+    // Joining another public game moves the account; its other connections are told.
+    const b2 = await connect(bob);
+    const b2got: any[] = [];
+    b2.on('message', (d) => b2got.push(JSON.parse(String(d))));
+    b.send(JSON.stringify({ t: 'pg-join', game: 'ski-open' }));
+    await waitFor(() => b2got.some((m) => m.t === 'pg-left' && m.game === 'test-count' && m.room === 'public'));
+    expect(lobbies.lobby('test-count')?.members.has(bob.id)).toBe(false);
+    b.send(JSON.stringify({ t: 'pg-leave', game: 'ski-open' }));
+    b2.close(1000);
+
     // Closing the last connection leaves the lobby; an empty lobby goes away.
     b.close(1000);
     await waitFor(() => lobbies.lobby('test-count')?.members.size === 1);
@@ -885,6 +895,8 @@ describe('buddy icon picks', () => {
     await alice.req('POST', '/api/icons/pick', { key: 'b:dog' });
     await bob.req('POST', '/api/icons/pick', { key: 'b:dog' });
     expect((await bob.req('POST', '/api/icons/pick', { key: '../etc' })).status).toBe(400);
+    // Library keys must be real items the person can see.
+    expect((await bob.req('POST', '/api/icons/pick', { key: 'lib:made-up-id' })).status).toBe(404);
     const pop = (await carol.req('GET', '/api/icons/popular')).body;
     expect(pop['b:dog']).toBeGreaterThan(pop['b:cat']);
     expect(Math.floor(pop['b:cat'])).toBe(1);

@@ -272,8 +272,10 @@ export class LobbyManager {
     const k = this.key(game, room);
     const prev = this.where.get(userId);
     if (prev && prev !== k) {
-      // One lobby per player: joining another one leaves the old one for every tab.
-      this.lobbies.get(prev)?.leave(userId);
+      // One lobby per player: joining another one leaves the old one for every tab, and they're told.
+      const old = this.lobbies.get(prev);
+      if (old) this.hub.send(userId, { t: 'pg-left', game: old.mod.id, room: old.room });
+      old?.leave(userId);
       this.where.delete(userId);
       this.holders.delete(userId);
     }

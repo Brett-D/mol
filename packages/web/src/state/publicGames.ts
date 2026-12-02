@@ -17,6 +17,13 @@ const snapListeners = new Map<string, Set<SnapListener>>();
 const eventListeners = new Map<string, Set<EventListener>>();
 const key = (game: string, room: string) => `${game}\u0000${room}`;
 
+/**
+ * The server keeps a player in one lobby at a time, so this device has one active lobby (and other devices are told when it moves): opening
+ * another game's lobby displaces the older window (which then offers to rejoin) instead of the two
+ * taking turns on every reconnect.
+ */
+const activePg = signal<string | null>(null);
+
 /** Lobbies this window is in (no "join us" toasts for those). */
 const joined = new Set<string>();
 const lastToast = new Map<string, number>();
@@ -63,6 +70,8 @@ function maybeToast(prev: PgSummary[], next: PgSummary[]) {
 }
 
 export function handlePgMessage(msg: { t: string; [k: string]: any }): void {
+  // Another tab or device moved this account to a different lobby: this window is displaced.
+  if (msg.t === 'pg-left' && activePg.value === key(msg.game, msg.room)) activePg.value = null;
   if (msg.t === 'pg-summary') {
     maybeToast(pgSummary.value, msg.games);
     pgSummary.value = msg.games;
@@ -81,13 +90,6 @@ function listen<T>(map: Map<string, Set<T>>, k: string, cb: T): () => void {
   set.add(cb);
   return () => set!.delete(cb);
 }
-
-/**
- * The server keeps a player in one lobby at a time, so this device has one active lobby: opening
- * another game's lobby displaces the older window (which then offers to rejoin) instead of the two
- * taking turns on every reconnect.
- */
-const activePg = signal<string | null>(null);
 
 export interface PublicGame {
   lobby: PgLobbyState | null;

@@ -393,6 +393,8 @@ export type ServerWsMsg =
   | { t: 'pg-snap'; game: string; room: string; tick: number; snap: unknown }
   | { t: 'pg-event'; game: string; room: string; event: Record<string, unknown> }
   | { t: 'pg-summary'; games: PgSummary[] }
+  /** This account left a lobby because one of its tabs/devices joined another one. */
+  | { t: 'pg-left'; game: string; room: string }
   | { t: 'relay'; convId: string; senderId: string; id: string; epochId: string; nonce: string; ct: string; sig: string }
   /** Your send-rate bucket after a send (drives the bars under Send). */
   | { t: 'rate'; tokens: number; cost: number; at: number }

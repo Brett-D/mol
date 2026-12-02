@@ -25,7 +25,8 @@ export interface IconEntry {
   title?: string;
 }
 
-export type IconSort = 'popular' | 'newest' | 'az';
+/** 'classic' is the curated sectioned page (the icon picker's default); searching it sorts like 'popular'. */
+export type IconSort = 'classic' | 'popular' | 'newest' | 'az';
 
 export interface IconQuery {
   text: string;

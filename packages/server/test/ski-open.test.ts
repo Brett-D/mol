@@ -23,6 +23,8 @@ describe('MOL Ski Open', () => {
     ]);
     expect(rankSki('long', long).map((x) => x.id)).toEqual(['b', 'a']);
     expect(fmtRaceTime(5_000)).toBe('0:05.0');
+    expect(fmtRaceTime(59_999)).toBe('1:00.0');
+    expect(fmtRaceTime(61_950)).toBe('1:02.0');
   });
 
   it('takes sane reports only and ends when everyone is done or time runs out', () => {

@@ -30,8 +30,8 @@ function cleanWire(w: unknown): (number | boolean | string | null)[] | null {
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : null);
 
 export function fmtRaceTime(ms: number): string {
-  const s = ms / 1000;
-  return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+  const t = Math.max(0, Math.round(ms / 100));
+  return `${Math.floor(t / 600)}:${String(Math.floor((t % 600) / 10)).padStart(2, '0')}.${t % 10}`;
 }
 
 export interface Racer {

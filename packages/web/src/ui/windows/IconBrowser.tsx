@@ -118,7 +118,7 @@ export function IconBrowser({
   idle?: ComponentChildren;
   autoFocus?: boolean;
 }) {
-  const [q, setQ] = useState<IconQuery>(EMPTY_QUERY);
+  const [q, setQ] = useState<IconQuery>(idle ? { ...EMPTY_QUERY, sort: 'classic' } : EMPTY_QUERY);
   const [typed, setTyped] = useState('');
   const [page, setPage] = useState(0);
   // Debounce typing a little so big lists stay smooth.
@@ -135,7 +135,7 @@ export function IconBrowser({
     () => (entries ? filterIcons(entries, q, { popularity, animated: animatedOf }) : []),
     [entries, q, popularity, animatedKnown.value],
   );
-  const showIdle = idle && !q.text.trim() && q.chip === 'all' && !q.animatedOnly && q.sort === 'popular';
+  const showIdle = idle && !q.text.trim() && q.chip === 'all' && !q.animatedOnly && q.sort === 'classic';
   const pages = Math.max(1, Math.ceil(results.length / perPage));
   const cur = Math.min(page, pages - 1);
   const shown = results.slice(cur * perPage, cur * perPage + perPage);
@@ -153,6 +153,7 @@ export function IconBrowser({
           onInput={(e) => setTyped((e.target as HTMLInputElement).value)}
         />
         <select aria-label="Sort" value={q.sort} onChange={(e) => setQ({ ...q, sort: (e.target as HTMLSelectElement).value as IconQuery['sort'] })}>
+          {idle && <option value="classic">Classic</option>}
           <option value="popular">Popular</option>
           <option value="newest">Newest</option>
           <option value="az">A–Z</option>
