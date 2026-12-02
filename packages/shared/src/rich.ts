@@ -19,26 +19,95 @@ export const FONTS = [
 /** Classic size steps 1..7 in pixels. */
 export const FONT_SIZES = [0, 10, 12, 14, 16, 20, 26, 36] as const;
 
+const S = (id: string, name: string, ...codes: string[]) => ({ id, name, codes: [...codes, `:${id}:`] });
+
+/**
+ * MOL's pixel smileys (art in packages/web/public/smileys/<id>.png, drawn by
+ * scripts/smileys/make_smileys.py). codes[0] is the text form; every smiley
+ * also answers to :id:. Typed codes only count at word boundaries.
+ */
 export const SMILEYS: { id: string; name: string; codes: string[] }[] = [
-  { id: 'smile', name: 'Smile', codes: [':-)', ':)'] },
-  { id: 'frown', name: 'Frown', codes: [':-(', ':('] },
-  { id: 'wink', name: 'Wink', codes: [';-)', ';)'] },
-  { id: 'tongue', name: 'Sticking out tongue', codes: [':-P', ':P', ':p', ':-p'] },
-  { id: 'surprised', name: 'Surprised', codes: ['=-O', ':-O', ':O', ':o'] },
-  { id: 'kiss', name: 'Kiss', codes: [':-*', ':*'] },
-  { id: 'yell', name: 'Yell', codes: ['>:o', '>:O'] },
-  { id: 'cool', name: 'Cool', codes: ['8-)', 'B-)'] },
-  { id: 'money', name: 'Money mouth', codes: [':-$'] },
-  { id: 'foot', name: 'Foot in mouth', codes: [':-!'] },
-  { id: 'embarrassed', name: 'Embarrassed', codes: [':-['] },
-  { id: 'innocent', name: 'Innocent', codes: ['O:-)'] },
-  { id: 'undecided', name: 'Undecided', codes: [':-\\', ':-/'] },
-  { id: 'cry', name: 'Crying', codes: [":'("] },
-  { id: 'sealed', name: 'Lips are sealed', codes: [':-X', ':-x'] },
-  { id: 'laugh', name: 'Laughing', codes: [':-D', ':D'] },
+  S('smile', 'Smile', ':-)', ':)'),
+  S('frown', 'Frown', ':-(', ':('),
+  S('wink', 'Wink', ';-)', ';)'),
+  S('tongue', 'Sticking out tongue', ':-P', ':P', ':p', ':-p'),
+  S('surprised', 'Surprised', '=-O', ':-O', ':O', ':o'),
+  S('kiss', 'Kiss', ':-*', ':*'),
+  S('yell', 'Yell', '>:o', '>:O'),
+  S('cool', 'Cool', '8-)', 'B-)'),
+  S('money', 'Money mouth', ':-$'),
+  S('foot', 'Foot in mouth', ':-!'),
+  S('embarrassed', 'Embarrassed', ':-['),
+  S('innocent', 'Innocent', 'O:-)', 'O:)'),
+  S('undecided', 'Undecided', ':-\\', ':-/'),
+  S('cry', 'Crying', ":'("),
+  S('sealed', 'Lips are sealed', ':-X', ':-x'),
+  S('laugh', 'Laughing', ':-D', ':D'),
+  S('lol', 'LOL', 'xD', 'XD', 'X-D'),
+  S('angry', 'Angry', ':-@', ':@'),
+  S('love', 'In love'),
+  S('sick', 'Sick', ':-&'),
+  S('sleepy', 'Sleepy', '|-)'),
+  S('devil', 'Devil', '>:)', '>:-)'),
+  S('angel', 'Angel'),
+  S('party', 'Party', '<:o)'),
+  S('confused', 'Confused', ':-S', ':S', ':-s'),
+  S('nerd', 'Nerd', '8-|'),
+  S('smirk', 'Smirk', ':->'),
+  S('happy', 'Happy', '^_^', '^-^'),
+  S('silly', 'Silly', ';-P', ';P', ';-p', ';p'),
+  S('shocked', 'Shocked', 'O_O', 'o_O', 'O_o'),
+  S('neutral', 'Straight face', ':-|', ':|'),
+  S('meh', 'Meh', '-_-'),
+  S('nervous', 'Nervous'),
+  S('dizzy', 'Dizzy', '@_@', '%-)'),
+  S('dead', 'Dead', 'x_x', 'X_X'),
+  S('drool', 'Drooling', '=P~', ':-P~'),
+  S('think', 'Thinking', ':-?'),
+  S('whistle', 'Whistling'),
+  S('rofl', 'Rolling on the floor laughing', '=))'),
+  S('sob', 'Sobbing', ":'((", ':(('),
+  S('yawn', 'Yawn', '|-O'),
+  S('liar', 'Liar'),
+  S('cowboy', 'Cowboy', '<):)'),
+  S('eyeroll', 'Rolling eyes'),
+  S('facepalm', 'Facepalm'),
+  S('wave', 'Wave', 'o/', '\\o', '\\o/'),
+  S('pirate', 'Pirate'),
+  S('hug', 'Hug', '>:D<'),
+  S('cat', 'Cat', ':3'),
+  S('alien', 'Alien'),
+  S('ghost', 'Ghost'),
+  S('robot', 'Robot'),
+  S('thumbsup', 'Thumbs up', '(y)', '(Y)', ':+1:'),
+  S('thumbsdown', 'Thumbs down', '(n)', '(N)', ':-1:'),
+  S('heart', 'Heart', '<3'),
+  S('brokenheart', 'Broken heart', '</3'),
+  S('rose', 'Rose', '@}->--', '@};-'),
+  S('star', 'Star'),
+  S('coffee', 'Coffee'),
+  S('beer', 'Beer'),
+  S('cake', 'Cake'),
+  S('gift', 'Gift'),
+  S('idea', 'Idea'),
+  S('music', 'Music'),
+  S('sun', 'Sunshine'),
 ];
 
 export const SMILEY_IDS = SMILEYS.map((s) => s.id);
+
+/**
+ * Any well-formed id is accepted, not just the ones this build knows, so an
+ * older client can still read messages that use smileys added later.
+ */
+export const SMILEY_ID_RE = /^[a-z0-9-]{1,32}$/;
+
+const byId = new Map(SMILEYS.map((s) => [s.id, s]));
+
+export const findSmiley = (id: string) => byId.get(id);
+
+/** Text form of a smiley: its first code, or :id: for one this build doesn't know. */
+export const smileyText = (id: string) => byId.get(id)?.codes[0] ?? `:${id}:`;
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const href = z
@@ -49,7 +118,7 @@ const href = z
 export const RunSchema = z
   .object({
     text: z.string().max(8000).optional(),
-    smiley: z.enum(SMILEY_IDS as [string, ...string[]]).optional(),
+    smiley: z.string().regex(SMILEY_ID_RE).optional(),
     b: z.boolean().optional(),
     i: z.boolean().optional(),
     u: z.boolean().optional(),
@@ -75,7 +144,7 @@ export function plainToRich(text: string, style: Omit<Run, 'text' | 'smiley'> = 
 
 export function richToPlain(rich: Rich): string {
   return rich.runs
-    .map((r) => (r.text !== undefined ? r.text : (SMILEYS.find((s) => s.id === r.smiley)?.codes[0] ?? '')))
+    .map((r) => (r.text !== undefined ? r.text : r.smiley ? smileyText(r.smiley) : ''))
     .join('');
 }
 

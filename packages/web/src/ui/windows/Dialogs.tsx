@@ -264,6 +264,10 @@ export function ProfileWindow() {
                     ed.current?.focus();
                     document.execCommand('insertHTML', false, `<img class="smiley" data-smiley="${id}" src="/smileys/${id}.png">`);
                   }}
+                  onEmoji={(e) => {
+                    ed.current?.focus();
+                    document.execCommand('insertText', false, e);
+                  }}
                   onClose={() => setSmiley(false)}
                   style={{ bottom: '0', right: '0' }}
                 />

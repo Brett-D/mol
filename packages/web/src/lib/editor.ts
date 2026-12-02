@@ -1,4 +1,4 @@
-import { FONT_SIZES, FONTS, type Rich, type Run, splitSmileys } from '@mol/shared/rich';
+import { FONT_SIZES, FONTS, type Rich, type Run, SMILEY_ID_RE, splitSmileys } from '@mol/shared/rich';
 
 type Style = Omit<Run, 'text' | 'smiley'>;
 
@@ -89,7 +89,7 @@ export function domToRich(root: HTMLElement, base: Style = {}): Rich {
     }
     if (node.tagName === 'IMG') {
       const id = node.dataset.smiley;
-      if (id) runs.push({ smiley: id });
+      if (id && SMILEY_ID_RE.test(id)) runs.push({ smiley: id });
       return;
     }
     // A block starts a new line unless nothing came before it or we're already at a line start.

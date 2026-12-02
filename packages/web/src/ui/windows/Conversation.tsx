@@ -527,7 +527,17 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
     <div class="compose" style={{ position: 'relative' }}>
       {showFmt && fmtbar}
       {picker === 'library' && <GifPicker onSend={(f) => void sendFiles([f], true)} onClose={() => setPicker(null)} />}
-      {picker === 'smiley' && <SmileyPicker onPick={insertSmiley} onClose={() => setPicker(null)} style={{ top: '26px', right: '4px' }} />}
+      {picker === 'smiley' && (
+        <SmileyPicker
+          onPick={insertSmiley}
+          onEmoji={(e) => {
+            exec('insertText', e);
+            onInput();
+          }}
+          onClose={() => setPicker(null)}
+          style={{ top: '26px', right: '4px' }}
+        />
+      )}
       {picker === 'fg' && (
         <ColorPicker
           onPick={(c) => {

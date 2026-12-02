@@ -1,0 +1,157 @@
+/* Smiley & emoji picker (SmileyPicker and EmojiTab in ui/components). */
+
+.picker.mol-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 3px;
+  width: 252px;
+  max-width: calc(100vw - 16px);
+}
+
+/* XP-style tab strip, with the emoji search box beside the tabs. */
+.mol-picker .picker-tabs {
+  align-items: flex-end;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--tab-border);
+}
+.mol-picker .picker-tabs button {
+  padding: 2px 10px;
+  font: inherit;
+  color: inherit;
+}
+.mol-picker .picker-tabs button.active {
+  padding-top: 1px;
+}
+.mol-picker .emoji-search {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  margin: 0 0 3px 6px;
+  padding: 1px 4px;
+  font: inherit;
+  color: inherit;
+  background: var(--window-bg);
+  border: 1px solid var(--xp-input-border);
+}
+
+.mol-picker .smiley-grid,
+.mol-picker .emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-auto-rows: 26px;
+  align-content: start;
+  height: 212px;
+  padding-top: 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mol-picker .emoji-grid {
+  height: 186px;
+}
+.mol-picker .smiley-grid button,
+.mol-picker .emoji-grid button,
+.mol-picker .emoji-cats button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.mol-picker .smiley-grid button:hover,
+.mol-picker .emoji-grid button:hover,
+.mol-picker .emoji-cats button:hover {
+  border-color: var(--hover-border, #316ac5);
+  background: var(--hover-bg, #c1d2ee);
+}
+/* The smileys are 2x pixel art: shown at 1x art size, never smoothed. */
+.mol-picker .smiley-grid img {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+.emoji-grid button,
+.emoji-cats button {
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  line-height: 1;
+}
+.mol-picker .emoji-grid button {
+  font-size: 18px;
+}
+.mol-picker .emoji-empty {
+  grid-column: 1 / -1;
+  padding: 20px 8px;
+  text-align: center;
+  color: var(--muted);
+}
+.mol-picker .emoji-cats {
+  display: flex;
+  gap: 1px;
+  padding-top: 2px;
+  border-top: 1px solid var(--tab-border);
+}
+.mol-picker .emoji-cats button {
+  flex: 1;
+  height: 22px;
+  font-size: 14px;
+  filter: grayscale(0.8);
+  opacity: 0.75;
+}
+.mol-picker .emoji-cats button.active {
+  filter: none;
+  opacity: 1;
+  border-color: var(--tab-border);
+  background: var(--panel-bg);
+}
+
+/* Phones: a compact sheet above the message box with 44px touch targets. */
+.phone .picker.mol-picker {
+  width: auto;
+  max-width: none;
+  height: calc(var(--vvh, 100dvh) * 0.4);
+  padding: 0 6px 6px;
+  overflow: hidden;
+}
+.phone .mol-picker .picker-tabs {
+  padding: 0;
+}
+.phone .mol-picker .picker-tabs button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+.phone .mol-picker .emoji-search {
+  height: 36px;
+  margin: 0 0 4px 8px;
+  border-radius: 6px;
+  /* 16px stops iOS zooming in on focus. */
+  font-size: 16px;
+}
+.phone .mol-picker .smiley-grid,
+.phone .mol-picker .emoji-grid {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  grid-auto-rows: 48px;
+}
+.phone .mol-picker .smiley-grid img {
+  width: 40px;
+  height: 40px;
+}
+.phone .mol-picker .emoji-grid {
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  grid-auto-rows: 44px;
+}
+.phone .mol-picker .emoji-grid button {
+  font-size: 28px;
+}
+.phone .mol-picker .emoji-cats button {
+  height: 40px;
+  font-size: 20px;
+}
