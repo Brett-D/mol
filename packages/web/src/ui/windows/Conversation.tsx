@@ -149,8 +149,10 @@ function Line({ m, room }: { m: ChatMsg; room: boolean }) {
   const name = mine ? me.value!.screenName : userName(m.senderId);
   const auto = m.content?.type === 'text' && m.content.auto;
   const ts = vault.value.prefs.timestamps ? <span class="ts">({fmtTime(m.createdAt)})</span> : null;
+  const showIcon = room || isPhone();
   return (
-    <div class={`line ${m.pending ? 'pending' : ''}`} data-msg={m.id}>
+    <div class={`line ${m.pending ? 'pending' : ''} ${showIcon ? 'with-icon' : ''}`} data-msg={m.id}>
+      {showIcon && <BuddyIcon class="msg-icon" user={users.value.get(m.senderId)} />}
       {ts}
       <span class={`who ${mine ? 'me' : 'them'}`}>
         {name}
@@ -168,7 +170,6 @@ function Line({ m, room }: { m: ChatMsg; room: boolean }) {
         </>
       ) : null}
       {m.failed && <div class="failed">⚠ {m.failed}</div>}
-      {room && null}
     </div>
   );
 }
@@ -636,6 +637,9 @@ export function IMWindow() {
 
   const peopleItems: MenuItem[] = [
     { label: 'Get Info', onClick: info },
+    { label: 'My buddy icon (Expressions)...', onClick: () => openWin('profile', { tab: 'icon' }) },
+    { label: 'Save conversation...', onClick: saveTranscript },
+    { label: 'Sounds...', onClick: () => openWin('prefs', { tab: 'sounds' }) },
     { label: 'Warn...', onClick: () => setMenu({ x: 200, y: 200, kind: 'warn' }) },
     { label: blocked ? 'Unblock' : 'Block', onClick: () => void toggleBlock() },
     { label: 'Invite to Chat...', onClick: () => openWin('newroom', { inviteId: otherId }) },
@@ -757,6 +761,8 @@ export function RoomWindow() {
   const items: MenuItem[] = [
     { label: 'Invite a buddy...', onClick: () => openWin('invite', { convId: c.id }, { key: `invite:${c.id}` }) },
     { label: 'Invite link...', onClick: () => openWin('roomlink', { convId: c.id }, { key: `roomlink:${c.id}` }) },
+    { label: 'My buddy icon (Expressions)...', onClick: () => openWin('profile', { tab: 'icon' }) },
+    { label: 'Sounds...', onClick: () => openWin('prefs', { tab: 'sounds' }) },
     { label: 'Leave chat room', onClick: () => void leave() },
   ];
   setRoomMenu(c.id, (x, y) => setMenu({ x, y }));
@@ -772,6 +778,16 @@ export function RoomWindow() {
             ]}
             right={`${c.members.length} in room`}
           />
+        )}
+        {isPhone() && (
+          <div class="room-strip" aria-label="People here">
+            {c.members.map((id) => (
+              <button key={id} class="room-strip-person" onClick={() => id !== me.value?.id && openWin('info', { userId: id }, { key: `info:${id}` })}>
+                <BuddyIcon user={users.value.get(id)} class="pixel" />
+                <span>{id === me.value?.id ? 'You' : userName(id)}</span>
+              </button>
+            ))}
+          </div>
         )}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingTop: isPhone() ? 0 : '4px' }}>
           <Transcript convId={c.id} room />

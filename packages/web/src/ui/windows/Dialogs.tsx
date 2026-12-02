@@ -426,8 +426,9 @@ interface SessionRow {
 }
 
 export function Prefs() {
+  const win = useWin();
   const close = useClose();
-  const [tab, setTab] = useState<'general' | 'sounds' | 'privacy' | 'security'>('general');
+  const [tab, setTab] = useState<'general' | 'sounds' | 'privacy' | 'security'>(win.props.tab ?? 'general');
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [pushMsg, setPushMsg] = useState('');
   const prefs = vault.value.prefs;

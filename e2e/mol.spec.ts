@@ -261,7 +261,7 @@ test('away messages send one auto-response', async () => {
 });
 
 test('chat rooms give late joiners the full history', async () => {
-  await win(max, 'buddylist').getByRole('button', { name: 'Chat' }).click();
+  await win(max, 'buddylist').getByRole('button', { name: 'Chat', exact: true }).click();
   const nr = win(max, 'newroom');
   await nr.getByLabel('Chat room name').fill('Friday Night');
   await nr.getByRole('button', { name: 'Create' }).click();
@@ -325,6 +325,20 @@ test('a share link brings a brand-new friend straight into the room', async () =
   await ctx.close();
 });
 
+let xpChatNames: string[] = [];
+test('Windows XP mode lists every chat in the Buddy List Chats tab', async () => {
+  const bl = win(bob, 'buddylist');
+  await bl.getByRole('button', { name: /^Chats/ }).click();
+  const rows = bl.locator('[data-conv]');
+  await expect(rows.filter({ hasText: 'Friday Night' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'MOL Lounge' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Max Admin' })).toHaveCount(1);
+  xpChatNames = (await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-conv') ?? ''))).sort();
+  await rows.filter({ hasText: 'Friday Night' }).click();
+  await expect(roomWin(bob, 'Friday Night')).toBeVisible();
+  await bl.getByRole('button', { name: 'Online' }).click();
+});
+
 test('warn and block work like the classic service', async () => {
   await bob.locator('.task-btn', { hasText: 'Instant Message' }).click();
   await max.locator('.task-btn', { hasText: 'Instant Message' }).click();
@@ -369,9 +383,15 @@ test('MOL Messenger mode is touch friendly and can switch back', async () => {
   await page.getByRole('button', { name: 'Send' }).tap();
   await expect((await imWindow(max)).locator('.transcript')).toContainText('sent from my phone');
 
+  await expect(page.locator('.transcript .msg-icon').first()).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).tap();
   await page.getByRole('button', { name: /Chats/ }).tap();
   await expect(page.locator('[data-conv="Friday Night"]')).toBeVisible();
+  const phoneNames = (await page.locator('[data-conv]').evaluateAll((els) => els.map((e) => e.getAttribute('data-conv') ?? ''))).sort();
+  expect(phoneNames).toEqual(xpChatNames);
+  await page.locator('[data-conv="Friday Night"]').tap();
+  await expect(page.locator('.room-strip-person')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Back' }).tap();
   await page.getByRole('button', { name: 'Me' }).tap();
   await page.getByRole('button', { name: 'Switch to Windows XP desktop' }).tap();
   await expect(page.locator('.taskbar')).toBeVisible();

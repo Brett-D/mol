@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PublicUser } from '@mol/shared/protocol';
 import { errorText } from '../../lib/api.ts';
-import { openIM, setBlocked } from '../../state/chat.ts';
+import { openIM, setBlocked, unreadCount } from '../../state/chat.ts';
+import { Chats } from './Flavor.tsx';
 import { signOff } from '../../state/session.ts';
-import { blocks, me, mode, myAway, setMode, users, vault } from '../../state/store.ts';
+import { blocks, conversations, invites, me, mode, myAway, setMode, users, vault } from '../../state/store.ts';
 import { updateVault } from '../../state/vault.ts';
 import { openWin } from '../../state/windows.ts';
 import { ActionMenu, BuddyIcon, isPhone, type MenuItem, MenuBar, ui } from '../components/common.tsx';
@@ -39,6 +40,7 @@ function useLongPress(onLong: (x: number, y: number) => void) {
 export function myMolMenu(): MenuItem[] {
   return [
     { label: 'Edit Profile && Buddy Icon...', onClick: () => openWin('profile') },
+    { label: 'Open Chats...', onClick: () => openWin('chats') },
     { label: 'Away Message...', onClick: () => openWin('away') },
     { label: 'Preferences...', onClick: () => openWin('prefs') },
     { label: 'Change Password...', onClick: () => openWin('password') },
@@ -133,7 +135,7 @@ function BuddyRow({
 }
 
 export function BuddyList() {
-  const [tab, setTab] = useState<'online' | 'setup'>('online');
+  const [tab, setTab] = useState<'online' | 'chats' | 'setup'>('online');
   const [sel, setSel] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set(['__offline']));
   const prevOnline = useRef<Set<string>>(new Set());
@@ -163,6 +165,8 @@ export function BuddyList() {
   const offline = [...listed].map((id) => all.get(id)).filter((u): u is PublicUser => !!u && !u.presence.online && u.id !== myId);
 
   const selUser = sel ? all.get(sel) : undefined;
+  const unread = [...conversations.value.values()].filter((c) => unreadCount(c) > 0).length + invites.value.length;
+  const chatBadge = unread ? ` (${unread})` : '';
   const menus = [
     { label: 'My MOL', items: myMolMenu() },
     {
@@ -174,6 +178,7 @@ export function BuddyList() {
         { label: 'Add Group...', onClick: () => addGroup() },
         { sep: true },
         { label: 'Start a Chat Room...', onClick: () => openWin('newroom') },
+        { label: 'Open Chats...', onClick: () => setTab('chats') },
       ],
     },
     {
@@ -194,10 +199,35 @@ export function BuddyList() {
           MOL<small>{myAway.value ? 'You are away' : 'Max On Line'}</small>
         </div>
       </div>
+      {isPhone() && (
+        <div class="ph-actions">
+          <button onClick={() => openWin('addbuddy')}>
+            <img src={ui('addbuddy')} alt="" />
+            Add Buddy
+          </button>
+          <button onClick={() => openWin('newroom')}>
+            <img src={ui('chat')} alt="" />
+            New Chat
+          </button>
+          <button onClick={() => addGroup()}>
+            <img src={ui('setup')} alt="" />
+            Add Group
+          </button>
+          <button onClick={() => openWin('profile', { tab: 'icon' })}>
+            <img src={ui('expressions')} alt="" />
+            My Icon
+          </button>
+        </div>
+      )}
       <div class="tabs">
         <button class={tab === 'online' ? 'active' : ''} onClick={() => setTab('online')}>
           Online
         </button>
+        {!isPhone() && (
+          <button class={tab === 'chats' ? 'active' : ''} onClick={() => setTab('chats')}>
+            Chats{chatBadge}
+          </button>
+        )}
         <button class={tab === 'setup' ? 'active' : ''} onClick={() => setTab('setup')}>
           List Setup
         </button>
@@ -228,6 +258,8 @@ export function BuddyList() {
             {!collapsed.has('__offline') &&
               offline.map((u) => <BuddyRow key={u.id} u={u} selected={sel === u.id} onSelect={() => setSel(u.id)} arrived={false} offline />)}
           </div>
+        ) : tab === 'chats' ? (
+          <Chats />
         ) : (
           <ListSetup sel={sel} setSel={setSel} />
         )}

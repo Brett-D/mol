@@ -43,9 +43,25 @@ function MeScreen() {
           <img src={ui('expressions')} alt="" />
           Profile & buddy icon
         </button>
+        <button onClick={() => openWin('profile', { tab: 'icon' })}>
+          <img src={ui('expressions')} alt="" />
+          Buddy icon (Expressions)
+        </button>
+        <button onClick={() => openWin('away')}>
+          <img src={ui('away')} alt="" />
+          Away message
+        </button>
         <button onClick={() => openWin('prefs')}>
           <img src={ui('setup')} alt="" />
           Settings
+        </button>
+        <button onClick={() => openWin('prefs', { tab: 'sounds' })}>
+          <img src={ui('setup')} alt="" />
+          Sounds
+        </button>
+        <button onClick={() => openWin('prefs', { tab: 'privacy' })}>
+          <img src={ui('block')} alt="" />
+          Blocked people
         </button>
         <button onClick={() => openWin('password')}>
           <img src={ui('setup')} alt="" />
@@ -57,6 +73,16 @@ function MeScreen() {
             MOL Admin
           </button>
         )}
+      </div>
+      <div class="card">
+        <button onClick={() => openWin('addbuddy')}>
+          <img src={ui('addbuddy')} alt="" />
+          Add a buddy
+        </button>
+        <button onClick={() => openWin('newroom')}>
+          <img src={ui('chat')} alt="" />
+          Start a chat room
+        </button>
       </div>
       <div class="card">
         <button onClick={() => setMode('xp')}>
