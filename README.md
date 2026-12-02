@@ -30,7 +30,7 @@ Windows, Mac, Android and iPhone.
   - Changes show up for everyone instantly, with an Undo.
   - To keep it friendly: a history to restore from, a per-person cooldown (default 5 minutes), thumbs-down votes that change it back (default 3, or a majority of people online if that's smaller), and an admin lock (**Admin → Wallpaper**).
   - Uploaded wallpapers are shared library pictures: not end-to-end encrypted, with photo metadata removed.
-- **Buddy List** with groups, online/offline/away/idle, sign-on balloons and door sounds.
+- **Buddy List** with groups, online/offline/away/idle, sign-on balloons and door sounds. A dropped connection (a phone going to the background, a network change) keeps you signed on, shown as idle, for 90 seconds, so buddies don't hear the door every time you switch apps; door sounds play at most once per buddy every 2 minutes.
 - **Instant Messages** that look like the classic IM window: fonts, colors, bold/italic/underline,
   links, smileys, typing indicator ("is typing…" / "has entered text"), warning level, Warn, Block,
   Expressions and Send with a send-rate meter.
@@ -149,6 +149,7 @@ few cents per GB per month of files. Downloads up to 100 GB/month are free.
 | `ADMIN_SETUP_CODE` | Lets the first sign-up become admin. If unset, a random one is printed in the log. |
 | `DATA_DIR` | Where the SQLite database lives (`/home/data` on App Service). |
 | `STORAGE_ACCOUNT_URL` | Blob endpoint for files and backups. If unset, files go to `DATA_DIR`. |
+| `PRESENCE_GRACE_SECONDS` | How long someone whose connection dropped (e.g. a phone going to the background) stays signed on, shown as idle, before buddies hear the door close. Default 90. |
 | `TRUST_PROXY` | Proxy hops to trust for client IPs (`1` on App Service, `0` or unset when serving directly). |
 
 ## Project layout

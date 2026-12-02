@@ -69,6 +69,7 @@ export function resetChatState(): void {
   keyLoads.clear();
   autoReplied.clear();
   linkSecrets.clear();
+  lastDoor.clear();
   lastSeq = 0;
 }
 
@@ -412,6 +413,21 @@ export async function syncMissed(quietAll = false): Promise<void> {
   }
 }
 
+/** Door sounds and sign-on balloons at most once per buddy per DOOR_QUIET_MS, and not in the burst after we (re)connect. */
+const DOOR_QUIET_MS = 2 * 60 * 1000;
+const lastDoor = new Map<string, number>();
+let connectedAt = 0;
+export function markConnected(): void {
+  connectedAt = Date.now();
+}
+function doorAllowed(userId: string): boolean {
+  const now = Date.now();
+  if (now - connectedAt < 5000) return false;
+  if (now - (lastDoor.get(userId) ?? -Infinity) < DOOR_QUIET_MS) return false;
+  lastDoor.set(userId, now);
+  return true;
+}
+
 function setPresence(userId: string, presence: PublicUser['presence']): void {
   const u = users.value.get(userId);
   if (!u) return;
@@ -422,13 +438,13 @@ function setPresence(userId: string, presence: PublicUser['presence']): void {
   if (userId === me.value?.id) return;
   const isBuddy = vault.value.groups.some((g) => g.ids.includes(userId));
   if (!wasOnline && presence.online) {
-    if (isBuddy) {
+    if (isBuddy && doorAllowed(userId)) {
       sound('door-open');
       showBalloon('MOL', `${userName(u.id)} has signed on.`);
     }
     imLine(userId, `${userName(u.id)} signed on at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
   } else if (wasOnline && !presence.online) {
-    if (isBuddy) sound('door-close');
+    if (isBuddy && doorAllowed(userId)) sound('door-close');
     imLine(userId, `${userName(u.id)} signed off at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
     clearTyping(userId);
   }

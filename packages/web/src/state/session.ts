@@ -29,6 +29,7 @@ import {
   resetChatState,
   sendStatus,
   sendVisible,
+  markConnected,
   setSocket,
   sound,
   syncMissed,
@@ -241,6 +242,7 @@ function connect(): void {
   socket = new Socket(
     (msg) => handleServerMessage(msg, kicked),
     () => {
+      markConnected();
       sendStatus();
       sendVisible();
       void processJoinRequests();

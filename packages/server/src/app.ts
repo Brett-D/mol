@@ -47,7 +47,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   initSettings(db, cfg);
   const store =
     opts.store ?? (cfg.storageAccountUrl ? await createBlobStore(cfg.storageAccountUrl) : new LocalFileStore(cfg.dataDir));
-  const hub = new Hub(db);
+  const hub = new Hub(db, cfg.presenceGraceMs);
   const ctx: Ctx = {
     db,
     cfg,

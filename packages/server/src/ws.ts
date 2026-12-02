@@ -40,7 +40,7 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
       if (!db.prepare('SELECT 1 FROM sessions WHERE id = ?').get(sessionId)) return socket.close(4001, 'session ended');
       alive = false;
       socket.ping();
-    }, 30_000);
+    }, 25_000);
 
     socket.on('message', (raw) => {
       let msg;
@@ -76,9 +76,12 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
       }
     });
 
-    socket.on('close', () => {
+    socket.on('close', (code) => {
       clearInterval(beat);
-      if (hub.remove(userId, socket)) hub.broadcastPresence(userId);
+      // 1000: the app signed off; 4001-4003: signed out, kicked or disabled. Anything else is a dropped
+      // connection, which gets a grace period so phones going to the background don't "sign off".
+      const immediate = code === 1000 || (code >= 4001 && code <= 4003);
+      if (hub.remove(userId, socket, immediate)) hub.broadcastPresence(userId);
     });
   });
 }

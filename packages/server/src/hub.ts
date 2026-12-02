@@ -15,13 +15,27 @@ export class Hub {
   private sessions = new Map<WebSocket, string>();
   private status = new Map<string, UserStatus>();
   private hidden = new Set<WebSocket>();
+  private grace = new Map<string, { timer: ReturnType<typeof setTimeout>; idleBefore: number | null }>();
 
-  constructor(private db: Db) {}
+  constructor(
+    private db: Db,
+    /** How long a dropped connection stays signed on (0 = sign off at once). */
+    public graceMs = 90_000,
+  ) {}
 
+  /** Returns true when this is a real sign-on (the user wasn't online or reconnecting). */
   add(userId: string, ws: WebSocket, sessionId?: string): boolean {
     if (sessionId) this.sessions.set(ws, sessionId);
+    const pending = this.grace.get(userId);
+    if (pending) {
+      // Back within the grace period: no sign-on, just drop the "idle while away" we showed.
+      clearTimeout(pending.timer);
+      this.grace.delete(userId);
+      const st = this.status.get(userId);
+      if (st) this.status.set(userId, { ...st, idleSince: pending.idleBefore });
+    }
     let set = this.conns.get(userId);
-    const first = !set || set.size === 0;
+    const first = !set;
     if (!set) {
       set = new Set();
       this.conns.set(userId, set);
@@ -30,22 +44,54 @@ export class Hub {
     return first;
   }
 
-  /** Returns true when the user's last connection closed. */
-  remove(userId: string, ws: WebSocket): boolean {
+  /**
+   * A connection closed. Phones drop their socket whenever MOL goes to the background or the network
+   * changes, so a lost connection keeps the user online (shown as idle) for a grace period and only
+   * then signs them off. `immediate` (a real Sign Off, kick or disable) signs off right away.
+   * Returns true when the user just went offline and everyone should be told.
+   */
+  remove(userId: string, ws: WebSocket, immediate = false): boolean {
     const set = this.conns.get(userId);
     if (!set) return false;
     set.delete(ws);
     this.sessions.delete(ws);
     this.hidden.delete(ws);
-    if (set.size === 0) {
-      this.conns.delete(userId);
-      this.status.delete(userId);
+    if (set.size > 0) return false;
+    if (immediate || this.graceMs <= 0) {
+      this.goOffline(userId);
       return true;
+    }
+    if (!this.grace.has(userId)) {
+      const st = this.getStatus(userId);
+      this.status.set(userId, { ...st, idleSince: st.idleSince ?? Date.now() });
+      const timer = setTimeout(() => {
+        this.grace.delete(userId);
+        if ((this.conns.get(userId)?.size ?? 0) > 0) return;
+        this.goOffline(userId);
+        this.broadcastPresence(userId);
+      }, this.graceMs);
+      timer.unref?.();
+      this.grace.set(userId, { timer, idleBefore: st.idleSince });
+      this.broadcastPresence(userId);
     }
     return false;
   }
 
+  private goOffline(userId: string): void {
+    const g = this.grace.get(userId);
+    if (g) clearTimeout(g.timer);
+    this.grace.delete(userId);
+    this.conns.delete(userId);
+    this.status.delete(userId);
+  }
+
+  /** Signed on, possibly just reconnecting (what everyone else sees). */
   isOnline(userId: string): boolean {
+    return this.conns.has(userId);
+  }
+
+  /** Has at least one live connection right now (push notifications use this, not the grace period). */
+  isConnected(userId: string): boolean {
     return (this.conns.get(userId)?.size ?? 0) > 0;
   }
 
@@ -124,6 +170,8 @@ export class Hub {
   }
 
   closeAll(): void {
+    for (const g of this.grace.values()) clearTimeout(g.timer);
+    this.grace.clear();
     for (const set of this.conns.values()) for (const ws of set) ws.terminate();
   }
 }

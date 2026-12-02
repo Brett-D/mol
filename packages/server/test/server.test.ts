@@ -170,7 +170,7 @@ const carol = new Client('Carol');
 beforeAll(async () => {
   await cryptoReady();
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mol-test-'));
-  built = await buildApp(loadConfig({ dataDir, adminSetupCode: 'setup-123', logLevel: 'silent', webDist: path.join(dataDir, 'nope') }));
+  built = await buildApp(loadConfig({ dataDir, adminSetupCode: 'setup-123', logLevel: 'silent', webDist: path.join(dataDir, 'nope'), presenceGraceMs: 0 }));
   base = await built.app.listen({ port: 0, host: '127.0.0.1' });
 });
 
@@ -716,6 +716,49 @@ describe('display names', () => {
     const hist = (await admin.req('GET', '/api/admin/name-changes')).body as { userId: string; kind: string; newName: string | null }[];
     expect(hist.filter((h) => h.userId === carol.id).map((h) => h.kind)).toEqual(['reset', 'display']);
     expect((await alice.req('GET', '/api/admin/name-changes')).status).toBe(403);
+  });
+});
+
+describe('presence grace period', () => {
+  const offlineFor = (msgs: any[], id: string) => msgs.filter((m) => m.t === 'presence' && m.userId === id && !m.presence.online);
+
+  it('keeps a dropped phone signed on if it reconnects within the grace period', async () => {
+    built.ctx.hub.graceMs = 400;
+    const watch = await connect(admin);
+    const got: any[] = [];
+    watch.on('message', (d) => got.push(JSON.parse(String(d))));
+    const phone = await connect(bob);
+    await waitFor(() => got.some((m) => m.t === 'presence' && m.userId === bob.id && m.presence.online));
+    phone.terminate();
+    await waitFor(() => got.some((m) => m.t === 'presence' && m.userId === bob.id && m.presence.idleSince));
+    const back = await connect(bob);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(offlineFor(got, bob.id)).toEqual([]);
+    expect(built.ctx.hub.isOnline(bob.id)).toBe(true);
+
+    // Pushes still go out while the phone is away: they use the real connection state.
+    back.terminate();
+    await waitFor(() => !built.ctx.hub.isConnected(bob.id));
+    expect(built.ctx.hub.isOnline(bob.id)).toBe(true);
+    expect(built.ctx.hub.isActive(bob.id)).toBe(false);
+
+    // ...and once the grace period runs out, buddies see the sign-off.
+    await waitFor(() => offlineFor(got, bob.id).length === 1, 2000);
+    expect(built.ctx.hub.isOnline(bob.id)).toBe(false);
+    watch.close();
+  });
+
+  it('signs off right away on a real Sign Off', async () => {
+    built.ctx.hub.graceMs = 60_000;
+    const watch = await connect(admin);
+    const got: any[] = [];
+    watch.on('message', (d) => got.push(JSON.parse(String(d))));
+    const c = await connect(bob);
+    await waitFor(() => got.some((m) => m.t === 'presence' && m.userId === bob.id && m.presence.online));
+    c.close(1000);
+    await waitFor(() => offlineFor(got, bob.id).length === 1);
+    watch.close();
+    built.ctx.hub.graceMs = 0;
   });
 });
 

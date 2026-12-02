@@ -17,6 +17,8 @@ export interface Config {
   logLevel: string;
   /** Proxy hops to trust for the client IP (X-Forwarded-For). 0 when serving directly; 1 behind Azure App Service. */
   trustProxy: number;
+  /** How long a dropped connection stays signed on before buddies see a sign-off (ms). */
+  presenceGraceMs: number;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -38,6 +40,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     production,
     logLevel: env.LOG_LEVEL || (production ? 'info' : 'warn'),
     trustProxy: Number(env.TRUST_PROXY || 0) || 0,
+    presenceGraceMs: (env.PRESENCE_GRACE_SECONDS ? Number(env.PRESENCE_GRACE_SECONDS) : 90) * 1000,
     ...overrides,
   };
 }

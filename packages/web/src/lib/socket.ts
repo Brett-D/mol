@@ -19,7 +19,17 @@ export class Socket {
   start(): void {
     this.stopped = false;
     this.connect();
+    window.addEventListener('online', this.nudge);
+    document.addEventListener('visibilitychange', this.nudge);
   }
+
+  /** Back on screen or back online: reconnect now instead of waiting out the backoff. */
+  private nudge = () => {
+    if (this.stopped || this.ws || document.visibilityState === 'hidden') return;
+    if (this.timer) clearTimeout(this.timer);
+    this.retry = 0;
+    this.connect();
+  };
 
   private connect(): void {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -61,6 +71,8 @@ export class Socket {
 
   stop(): void {
     this.stopped = true;
+    window.removeEventListener('online', this.nudge);
+    document.removeEventListener('visibilitychange', this.nudge);
     if (this.timer) clearTimeout(this.timer);
     if (this.ping) clearInterval(this.ping);
     this.ws?.close(1000);
