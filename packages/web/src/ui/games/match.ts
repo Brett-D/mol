@@ -3,6 +3,7 @@ import type { ChatMsg } from '../../state/store.ts';
 
 /** Most players a match allows, by game (kept here so this module has no UI imports). */
 const MAX_PLAYERS: Record<string, number> = { 'ski-race': 20, hangman: 20, dice: 6, bomber: 4 };
+export const maxPlayersFor = (game: string) => MAX_PLAYERS[game] ?? 20;
 
 export interface Match {
   convId: string;
@@ -46,7 +47,7 @@ export function matchFrom(msgs: ChatMsg[], session: string): Match | null {
     }
     if (!match) continue;
     // The roster is fixed once the host starts: games build their world from it.
-    if (g.kind === 'join' && !match.started && !match.cancelled && !match.results && !match.players.includes(m.senderId) && match.players.length < (MAX_PLAYERS[match.game] ?? 20)) {
+    if (g.kind === 'join' && !match.started && !match.cancelled && !match.results && !match.players.includes(m.senderId) && match.players.length < maxPlayersFor(match.game)) {
       match.players.push(m.senderId);
       match.declined = match.declined.filter((id) => id !== m.senderId);
     }

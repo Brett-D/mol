@@ -38,17 +38,9 @@ export interface IconQuery {
 
 export const EMPTY_QUERY: IconQuery = { text: '', chip: 'all', animatedOnly: false, sort: 'popular' };
 
-/** Lower case without accents ("Café" → "cafe"); keeps one output character per input character. */
+/** Lower case without accents ("Café" → "cafe"). */
 export function fold(s: string): string {
-  let out = '';
-  for (const ch of s) out += foldChar(ch);
-  return out;
-}
-
-function foldChar(ch: string): string {
-  const f = ch.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  // Keep positions lined up with the original for highlighting.
-  return f.length === 1 ? f : ch.toLowerCase().length === 1 ? ch.toLowerCase() : ch;
+  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 export const tokens = (q: string) => fold(q).split(/[\s_\-.]+/).filter(Boolean);
@@ -67,12 +59,19 @@ export function matches(e: IconEntry, q: string): boolean {
 export function highlight(text: string, q: string): { text: string; hit: boolean }[] {
   const t = tokens(q);
   if (!t.length) return [{ text, hit: false }];
+  // Fold each character on its own and remember which character every folded unit came from, so
+  // emoji (two UTF-16 units), accents and letters that fold to several characters line up.
   const chars = [...text];
-  const folded = chars.map(foldChar);
-  const flat = folded.join('');
+  const owner: number[] = [];
+  let flat = '';
+  chars.forEach((c, i) => {
+    const f = fold(c);
+    for (let j = 0; j < f.length; j++) owner.push(i);
+    flat += f;
+  });
   const mark = new Array<boolean>(chars.length).fill(false);
   for (const w of t) {
-    for (let i = flat.indexOf(w); i >= 0; i = flat.indexOf(w, i + 1)) for (let j = i; j < i + w.length && j < mark.length; j++) mark[j] = true;
+    for (let i = flat.indexOf(w); i >= 0; i = flat.indexOf(w, i + 1)) for (let j = i; j < i + w.length; j++) mark[owner[j]] = true;
   }
   const out: { text: string; hit: boolean }[] = [];
   chars.forEach((c, i) => {

@@ -72,7 +72,10 @@ export const skiOpen: PgModule = {
     let snap: { seed: number; mode: string; p: Record<string, unknown> } | null = null;
     return {
       join: () => false,
-      leave: (id) => void racers.delete(id),
+      // A finished run counts even if they close the window; only unfinished racers drop out.
+      leave: (id) => {
+        if (racers.get(id)?.done === null) racers.delete(id);
+      },
       input(id, input) {
         const r = racers.get(id);
         if (!r || r.done !== null || !input || typeof input !== 'object') return;

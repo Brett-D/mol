@@ -8,7 +8,7 @@ import { type ChatMsg, convMessages, me, userName } from '../../state/store.ts';
 import { openWin } from '../../state/windows.ts';
 import { ActionMenu, type MenuItem } from '../components/common.tsx';
 import { gameById, MULTI_GAMES } from './catalog.ts';
-import { gameMsg, matchFrom, rankingOf } from './match.ts';
+import { gameMsg, matchFrom, maxPlayersFor, rankingOf } from './match.ts';
 
 /**
  * Multiplayer games started from a chat. The invite, joins and results are ordinary end-to-end
@@ -110,6 +110,7 @@ export function GameLine({ m }: { m: ChatMsg }) {
   const declined = match.declined.includes(myId);
   const mode = def.multi?.modes?.find((md) => md.id === match.mode)?.name;
   const over = match.cancelled || !!match.results;
+  const full = match.players.length >= maxPlayersFor(match.game);
   return (
     <div class="line game-card" data-game-session={g.session}>
       <img src={def.icon} alt="" />
@@ -123,7 +124,8 @@ export function GameLine({ m }: { m: ChatMsg }) {
           {match.cancelled ? ' · called off' : match.results ? ' · finished' : match.started ? ' · playing' : ''}
         </div>
         <div class="row" style={{ gap: '4px', marginTop: '4px' }}>
-          {!over && !joined && !declined && !match.started && (
+          {!over && !joined && full && <span class="muted">This game is full.</span>}
+          {!over && !joined && !declined && !match.started && !full && (
             <>
               <button
                 class="btn"

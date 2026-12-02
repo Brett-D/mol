@@ -91,7 +91,8 @@ class Lobby {
       this.phase = 'waiting';
       this.countdownEndsAt = null;
     }
-    if (this.phase === 'playing' && this.playing.size === 0) return this.endRound([]);
+    // Everyone left mid-round: keep whatever results the game already has (e.g. finished skiers).
+    if (this.phase === 'playing' && this.playing.size === 0) return this.endRound(this.safeResults() ?? []);
     this.announce();
   }
 
@@ -190,6 +191,14 @@ class Lobby {
     const res = inst.results();
     if (res) this.endRound(res);
     else if (Date.now() - this.roundStarted > this.mod.maxRoundSec * 1000) this.endRound([]);
+  }
+
+  private safeResults(): PgRanking[] | null {
+    try {
+      return this.inst?.results() ?? null;
+    } catch {
+      return null;
+    }
   }
 
   private endRound(results: PgRanking[]) {

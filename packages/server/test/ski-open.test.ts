@@ -46,6 +46,9 @@ describe('MOL Ski Open', () => {
     expect(inst.results()).toBeNull();
     inst.input('a', { m: 1500, done: { ms: 70_000 } });
     expect(inst.results()).toBeNull();
+    // A finisher who closes the window keeps their result; an unfinished racer who leaves drops out.
+    inst.leave('a');
+    expect((inst.snapshot('b') as { p: Record<string, unknown> }).p.a).toBeDefined();
     for (let i = 0; i < 300 * skiOpen.tickHz; i++) inst.tick();
     expect(inst.results()).toEqual([
       { id: 'a', score: '1:10.0', value: -70_000 },

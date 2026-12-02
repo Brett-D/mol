@@ -46,13 +46,14 @@ export function leaderboard(db: Db, game: string, mode: string, period: keyof ty
     )
     .all(game, mode, since) as { userId: string; rounds: number; wins: number; value: number | null }[];
   const bestText = db.prepare('SELECT score FROM game_scores WHERE game = ? AND mode = ? AND user_id = ? AND at >= ? AND value = ? ORDER BY at LIMIT 1');
+  // Rank and cut to the top 50 first, then look up only those rows' best-result text.
   return rows
+    .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity) || b.wins - a.wins || b.rounds - a.rounds)
+    .slice(0, 50)
     .map((r) => ({
       ...r,
       best: r.value === null ? null : ((bestText.get(game, mode, r.userId, since, r.value) as { score: string } | undefined)?.score ?? null),
-    }))
-    .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity) || b.wins - a.wins || b.rounds - a.rounds)
-    .slice(0, 50);
+    }));
 }
 
 export function leaderboardRoutes(app: FastifyInstance, ctx: Ctx): void {

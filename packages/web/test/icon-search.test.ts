@@ -34,6 +34,14 @@ describe('buddy icon search', () => {
       { text: 'Café', hit: true },
       { text: ' Girl', hit: false },
     ]);
+    expect(highlight('🐱 Kitty Cat', 'cat')).toEqual([
+      { text: '🐱 Kitty ', hit: false },
+      { text: 'Cat', hit: true },
+    ]);
+    expect(highlight('Straße', 'STR')).toEqual([
+      { text: 'Str', hit: true },
+      { text: 'aße', hit: false },
+    ]);
     expect(highlight('Kitty Cat', 'cat')).toEqual([
       { text: 'Kitty ', hit: false },
       { text: 'Cat', hit: true },

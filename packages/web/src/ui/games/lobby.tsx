@@ -5,6 +5,7 @@ import { me, userName, users } from '../../state/store.ts';
 import { closeWin } from '../../state/windows.ts';
 import { BuddyIcon, useWin } from '../components/common.tsx';
 import { gameById } from './catalog.ts';
+import { maxPlayersFor } from './match.ts';
 import { type Match, sendGameMsg, useMatch } from './multi.tsx';
 
 /** A player we haven't heard from for this long counts as disconnected. */
@@ -42,9 +43,13 @@ export function useMatchRoom(handler: (from: string, p: RelayPayload) => void): 
   const [, tick] = useState(0);
   const h = useRef(handler);
   h.current = handler;
+  const roster = useRef<string[] | null>(null);
+  roster.current = match?.players ?? null;
 
   useEffect(() => {
     const off = onRelay(convId, session, (from, p) => {
+      // Only players in this match take part (others in the chat may still see the invite).
+      if (!roster.current?.includes(from)) return;
       lastSeen.current.set(from, Date.now());
       if (p.k === 'hello') {
         if (p.reply) void sendRelay(convId, { session, k: 'hello' }).catch(() => undefined);
@@ -91,6 +96,18 @@ export function Lobby({ room, children }: { room: MatchRoom; children?: preact.C
   const min = def?.multi?.min ?? 2;
   const ready = match.players.filter((id) => here.has(id));
   const mode = def?.multi?.modes?.find((m) => m.id === match.mode)?.name;
+  if (!match.players.includes(room.myId)) {
+    // Our join may still be on its way; it's only "full" once every place is taken.
+    if (match.players.length < maxPlayersFor(match.game)) return <div class="pad">Joining the game...</div>;
+    return (
+      <div class="pad game-lobby">
+        <b>This game filled up before you got in.</b>
+        <button class="btn" onClick={() => closeWin(win.id)}>
+          Close
+        </button>
+      </div>
+    );
+  }
   if (match.cancelled) {
     return (
       <div class="pad game-lobby">
