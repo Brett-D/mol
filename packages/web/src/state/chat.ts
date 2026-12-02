@@ -252,7 +252,7 @@ async function handleRelay(m: { convId: string; senderId: string; id: string; ep
   if (!key || !sender || blocks.value.has(m.senderId)) return;
   try {
     const payload = tryKeys(sender, (pk) => decryptMessage({ convId: m.convId, epochId: m.epochId, msgId: m.id, senderId: m.senderId }, m, key, pk));
-    dispatchRelay(m.senderId, payload);
+    dispatchRelay(m.convId, m.senderId, payload);
   } catch {
     /* forged or not for us */
   }

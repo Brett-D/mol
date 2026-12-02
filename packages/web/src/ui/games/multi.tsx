@@ -8,7 +8,7 @@ import { type ChatMsg, convMessages, me, userName } from '../../state/store.ts';
 import { openWin } from '../../state/windows.ts';
 import { ActionMenu, type MenuItem } from '../components/common.tsx';
 import { gameById, MULTI_GAMES } from './catalog.ts';
-import { gameMsg, matchFrom } from './match.ts';
+import { gameMsg, matchFrom, rankingOf } from './match.ts';
 
 /**
  * Multiplayer games started from a chat. The invite, joins and results are ordinary end-to-end
@@ -78,14 +78,18 @@ export function GameLine({ m }: { m: ChatMsg }) {
     );
   }
   if (g.kind === 'result') {
-    const ranking = (g.data?.ranking as { id: string; score: string }[] | undefined) ?? [];
+    // Only the host decides the outcome. Without the invite (not loaded) say who posted it.
+    if (match && m.senderId !== match.host) return null;
+    const ranking = rankingOf(g.data?.ranking);
+    if (!ranking.length) return <div class="line sys">{who} posted results ({def?.name ?? 'game'}).</div>;
     return (
       <div class="line game-card result" data-game-session={g.session}>
         <img src={def?.icon} alt="" />
         <div>
           <b>🏁 {def?.name ?? 'Game'} results</b>
+          {!match && <div class="muted">Posted by {who}</div>}
           <ol>
-            {ranking.slice(0, 20).map((r) => (
+            {ranking.map((r) => (
               <li key={r.id}>
                 {r.id === myId ? 'You' : userName(r.id)} <span class="muted">{r.score}</span>
               </li>
@@ -118,7 +122,7 @@ export function GameLine({ m }: { m: ChatMsg }) {
           {match.cancelled ? ' · called off' : match.results ? ' · finished' : match.started ? ' · playing' : ''}
         </div>
         <div class="row" style={{ gap: '4px', marginTop: '4px' }}>
-          {!over && !joined && !declined && (
+          {!over && !joined && !declined && !match.started && (
             <>
               <button
                 class="btn"

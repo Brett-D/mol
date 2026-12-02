@@ -68,7 +68,8 @@ export function XPWindow({
     return () => window.removeEventListener('blur', endAll);
   }, []);
 
-  if (win.min) return null;
+  // Minimized games stay mounted (just hidden), so a round in progress isn't lost.
+  if (win.min && win.kind !== 'game') return null;
 
   const style = win.max
     ? { left: '0px', top: '0px', width: '100%', height: '100%', zIndex: win.z }
@@ -116,7 +117,8 @@ export function XPWindow({
   return (
     <div
       class={`xp-window ${active ? '' : 'inactive'} ${win.max ? 'maximized' : ''}`}
-      style={style}
+      style={win.min ? { ...style, display: 'none' } : style}
+      aria-hidden={win.min || undefined}
       onPointerDown={() => !active && focusWin(win.id)}
       onFocusIn={() => !active && keyboardRecently() && focusWin(win.id)}
       role="dialog"

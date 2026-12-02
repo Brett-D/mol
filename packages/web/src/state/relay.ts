@@ -1,6 +1,7 @@
 /**
  * Live game traffic for one match ("session"): encrypted and signed with the conversation's key,
- * relayed by the server to whoever is online, and never stored. Games subscribe by session id.
+ * relayed by the server to whoever is online, and never stored. Games subscribe by conversation and
+ * session id, so frames sent through another conversation never reach a match.
  */
 export type RelayListener = (senderId: string, payload: RelayPayload) => void;
 
@@ -14,13 +15,16 @@ export interface RelayPayload {
 
 const listeners = new Map<string, Set<RelayListener>>();
 
-export function onRelay(session: string, cb: RelayListener): () => void {
-  let set = listeners.get(session);
-  if (!set) listeners.set(session, (set = new Set()));
+const key = (convId: string, session: string) => `${convId}\u0000${session}`;
+
+export function onRelay(convId: string, session: string, cb: RelayListener): () => void {
+  const k = key(convId, session);
+  let set = listeners.get(k);
+  if (!set) listeners.set(k, (set = new Set()));
   set.add(cb);
   return () => {
     set!.delete(cb);
-    if (!set!.size) listeners.delete(session);
+    if (!set!.size) listeners.delete(k);
   };
 }
 
@@ -34,9 +38,10 @@ export function isRelayPayload(p: unknown): p is RelayPayload {
   );
 }
 
-export function dispatchRelay(senderId: string, payload: unknown): void {
+/** `convId` is the conversation the frame was verified in (its key and members), not anything the sender claims. */
+export function dispatchRelay(convId: string, senderId: string, payload: unknown): void {
   if (!isRelayPayload(payload)) return;
-  for (const cb of listeners.get(payload.session) ?? []) {
+  for (const cb of listeners.get(key(convId, payload.session)) ?? []) {
     try {
       cb(senderId, payload);
     } catch (e) {

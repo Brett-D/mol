@@ -850,6 +850,19 @@ describe('public game lobbies', () => {
     expect((await bob.req('GET', '/api/games/test-count/leaderboard?mode=first-to-3&period=year')).status).toBe(400);
     expect(got.filter((m) => m.t === 'pg-snap').every((m) => m.snap.mode === 'first-to-3')).toBe(true);
 
+    // A second tab with the same lobby open: closing that one doesn't take the player out.
+    const a2 = await connect(admin);
+    a2.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
+    await new Promise((r) => setTimeout(r, 150));
+    a2.send(JSON.stringify({ t: 'pg-leave', game: 'test-count' }));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(lobbies.lobby('test-count')?.members.has(admin.id)).toBe(true);
+    a2.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
+    await new Promise((r) => setTimeout(r, 150));
+    a2.close(1000);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(lobbies.lobby('test-count')?.members.has(admin.id)).toBe(true);
+
     // Closing the last connection leaves the lobby; an empty lobby goes away.
     b.close(1000);
     await waitFor(() => lobbies.lobby('test-count')?.members.size === 1);

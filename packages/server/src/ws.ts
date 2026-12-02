@@ -59,12 +59,12 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
           socket.send(JSON.stringify({ t: 'pong' }));
           break;
         case 'pg-join': {
-          const r = ctx.lobbies.join(userId, msg.game, msg.room, msg.mode);
+          const r = ctx.lobbies.join(userId, msg.game, msg.room, msg.mode, socket);
           if (r !== 'ok') socket.send(JSON.stringify({ t: 'error', code: r }));
           break;
         }
         case 'pg-leave':
-          ctx.lobbies.leave(userId, msg.game, msg.room);
+          ctx.lobbies.leave(userId, msg.game, msg.room, socket);
           break;
         case 'pg-in':
           ctx.lobbies.input(userId, msg.game, msg.room, msg.input);
@@ -113,6 +113,7 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
       const immediate = code === 1000 || (code >= 4001 && code <= 4003);
       if (hub.remove(userId, socket, immediate)) hub.broadcastPresence(userId);
       // Games need a live connection: leave the lobby when the last one closes.
+      ctx.lobbies.dropConn(userId, socket);
       if (!hub.isConnected(userId)) ctx.lobbies.leaveAll(userId);
     });
   });

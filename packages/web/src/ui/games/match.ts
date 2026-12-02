@@ -45,7 +45,8 @@ export function matchFrom(msgs: ChatMsg[], session: string): Match | null {
       continue;
     }
     if (!match) continue;
-    if (g.kind === 'join' && !match.players.includes(m.senderId) && match.players.length < (MAX_PLAYERS[match.game] ?? 20)) {
+    // The roster is fixed once the host starts: games build their world from it.
+    if (g.kind === 'join' && !match.started && !match.cancelled && !match.results && !match.players.includes(m.senderId) && match.players.length < (MAX_PLAYERS[match.game] ?? 20)) {
       match.players.push(m.senderId);
       match.declined = match.declined.filter((id) => id !== m.senderId);
     }
@@ -58,3 +59,11 @@ export function matchFrom(msgs: ChatMsg[], session: string): Match | null {
   return match;
 }
 
+/** The ranking from a results message, keeping only well-formed entries (it's data from another client). */
+export function rankingOf(v: unknown): { id: string; score: string }[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((r): r is { id: string; score: string } => !!r && typeof r === 'object' && typeof r.id === 'string' && typeof r.score === 'string')
+    .slice(0, 20)
+    .map((r) => ({ id: r.id.slice(0, 64), score: r.score.slice(0, 40) }));
+}

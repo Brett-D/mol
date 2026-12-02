@@ -238,6 +238,11 @@ export class LobbyManager {
   private modules = new Map<string, PgModule>();
   private lobbies = new Map<string, Lobby>();
   private where = new Map<string, string>();
+  /**
+   * The connections (tabs/devices) that have the player's lobby open. Players are counted once per
+   * account, so they only leave when the last of these closes the game or disconnects.
+   */
+  private holders = new Map<string, Set<unknown>>();
 
   constructor(
     private hub: Hub,
@@ -261,12 +266,17 @@ export class LobbyManager {
     else this.hub.send(userId, msg);
   };
 
-  join(userId: string, game: string, room: string, mode?: string): 'ok' | 'full' | 'no_such_game' {
+  join(userId: string, game: string, room: string, mode?: string, conn: unknown = null): 'ok' | 'full' | 'no_such_game' {
     const mod = this.modules.get(game);
     if (!mod) return 'no_such_game';
     const k = this.key(game, room);
     const prev = this.where.get(userId);
-    if (prev && prev !== k) this.lobbies.get(prev)?.leave(userId);
+    if (prev && prev !== k) {
+      // One lobby per player: joining another one leaves the old one for every tab.
+      this.lobbies.get(prev)?.leave(userId);
+      this.where.delete(userId);
+      this.holders.delete(userId);
+    }
     let lobby = this.lobbies.get(k);
     if (!lobby) {
       const m = mode && mod.modes.includes(mode) ? mode : mod.modes[0] ?? 'default';
@@ -277,20 +287,36 @@ export class LobbyManager {
       this.lobbies.set(k, lobby);
     }
     const r = lobby.join({ id: userId, name: this.nameOf(userId) });
-    if (r === 'ok') this.where.set(userId, k);
+    if (r === 'ok') {
+      this.where.set(userId, k);
+      let set = this.holders.get(userId);
+      if (!set) this.holders.set(userId, (set = new Set()));
+      set.add(conn);
+    }
     return r;
   }
 
-  leave(userId: string, game: string, room: string): void {
+  /** One tab/device closed the game; the player leaves once no other connection has it open. */
+  leave(userId: string, game: string, room: string, conn: unknown = null): void {
     const k = this.key(game, room);
     if (this.where.get(userId) !== k) return;
-    this.where.delete(userId);
-    this.lobbies.get(k)?.leave(userId);
+    const set = this.holders.get(userId);
+    set?.delete(conn);
+    if (set?.size) return;
+    this.leaveAll(userId);
   }
 
-  /** The player's last connection closed. */
+  /** A connection closed: drop it as a holder (and leave if it was the last one). */
+  dropConn(userId: string, conn: unknown): void {
+    const set = this.holders.get(userId);
+    if (!set?.delete(conn) || set.size) return;
+    this.leaveAll(userId);
+  }
+
+  /** The player leaves their lobby whatever connections still have it open (e.g. the last one closed). */
   leaveAll(userId: string): void {
     const k = this.where.get(userId);
+    this.holders.delete(userId);
     if (!k) return;
     this.where.delete(userId);
     this.lobbies.get(k)?.leave(userId);
@@ -321,5 +347,6 @@ export class LobbyManager {
     for (const l of this.lobbies.values()) l.stop();
     this.lobbies.clear();
     this.where.clear();
+    this.holders.clear();
   }
 }

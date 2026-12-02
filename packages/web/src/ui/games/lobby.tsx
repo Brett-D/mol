@@ -44,7 +44,7 @@ export function useMatchRoom(handler: (from: string, p: RelayPayload) => void): 
   h.current = handler;
 
   useEffect(() => {
-    const off = onRelay(session, (from, p) => {
+    const off = onRelay(convId, session, (from, p) => {
       lastSeen.current.set(from, Date.now());
       if (p.k === 'hello') {
         if (p.reply) void sendRelay(convId, { session, k: 'hello' }).catch(() => undefined);
