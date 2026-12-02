@@ -33,6 +33,8 @@ import {
   vault,
 } from '../../state/store.ts';
 import { activeWin, openWin } from '../../state/windows.ts';
+import { runColors } from '../../lib/contrast.ts';
+import { theme } from '../../lib/theme.ts';
 import { GifPicker } from './GifPicker.tsx';
 import { GameLine, GamesButton, gameMenuItems } from '../games/multi.tsx';
 import {
@@ -503,7 +505,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
         <u>U</u>
       </button>
       <span class="sep" />
-      <button class="fbtn" title="Insert link" onClick={addLink} style={{ color: '#0000ee', textDecoration: 'underline', fontWeight: 'bold' }}>
+      <button class="fbtn" title="Insert link" onClick={addLink} style={{ color: 'var(--link, #0000ee)', textDecoration: 'underline', fontWeight: 'bold' }}>
         link
       </button>
       <button class="fbtn" title="Send a picture" onClick={() => pick(picInput.current)}>
@@ -570,7 +572,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
           aria-multiline="true"
           aria-label="Message"
           data-placeholder={disabled ?? (phone ? 'Message' : '')}
-          style={{ ...runCss(base), alignSelf: 'stretch' }}
+          style={{ ...runCss(base), ...runColors(base, undefined, theme.value), alignSelf: 'stretch' }}
           onInput={onInput}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !phone) {

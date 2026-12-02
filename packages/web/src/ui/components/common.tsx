@@ -3,6 +3,8 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { PublicUser } from '@mol/shared/protocol';
 import { FONT_SIZES, type Rich, SMILEYS } from '@mol/shared/rich';
 import { runCss } from '../../lib/editor.ts';
+import { runColors } from '../../lib/contrast.ts';
+import { theme } from '../../lib/theme.ts';
 import { iconUrl, mode } from '../../state/store.ts';
 import { closeWin, type Win } from '../../state/windows.ts';
 
@@ -32,6 +34,7 @@ export function BuddyIcon({ user, class: cls, size }: { user?: PublicUser; class
 
 /** Renders the rich-text AST with Preact elements (never innerHTML). */
 export function RichView({ rich }: { rich: Rich }) {
+  const t = theme.value;
   return (
     <span style={rich.bg ? { backgroundColor: rich.bg } : undefined}>
       {rich.runs.map((r, i) => {
@@ -39,7 +42,7 @@ export function RichView({ rich }: { rich: Rich }) {
           const s = SMILEYS.find((x) => x.id === r.smiley);
           return <img key={i} class="smiley" src={`/smileys/${r.smiley}.png`} alt={s?.codes[0] ?? ''} title={s?.name} />;
         }
-        const style = runCss(r);
+        const style = { ...runCss(r), ...runColors(r, rich.bg, t) };
         if (r.href) {
           return (
             <a key={i} href={r.href} target="_blank" rel="noopener noreferrer nofollow" style={style}>
@@ -180,7 +183,7 @@ export function ActionMenu({
         <div class="ph-sheet" ref={ref} onClick={(e) => e.stopPropagation()}>
           {title && <div class="sheet-title">{title}</div>}
           {items
-            .flatMap((i) => (i.items ? i.items.filter((s) => !s.hidden).map((s) => ({ ...s, label: `: ` })) : [i]))
+            .flatMap((i) => (i.items ? i.items.filter((s) => !s.hidden).map((s) => ({ ...s, label: `${i.label}: ${s.label}` })) : [i]))
             .filter((i) => !i.hidden && !i.sep)
             .map((i, k) => (
               <button

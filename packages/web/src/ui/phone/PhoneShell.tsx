@@ -60,6 +60,10 @@ function MeScreen() {
           <img src={ui('setup')} alt="" />
           Sounds
         </button>
+        <button onClick={() => openWin('prefs', { tab: 'appearance' })}>
+          <img src={ui('image')} alt="" />
+          Appearance (light or dark)
+        </button>
         <button onClick={() => openWin('games')}>
           <img src={GAMES_ICON} alt="" />
           Games
@@ -112,7 +116,7 @@ function MeScreen() {
         </button>
       </div>
       <div class="card">
-        <button onClick={() => void signOff()} style={{ color: '#c00' }}>
+        <button onClick={() => void signOff()} style={{ color: 'var(--signoff, #c00)' }}>
           <img src={ui('block')} alt="" />
           Sign Off
         </button>
