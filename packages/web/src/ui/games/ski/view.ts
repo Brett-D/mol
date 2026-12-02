@@ -119,6 +119,8 @@ export interface Rig {
   downHeld: boolean;
   /** Pointer position in CSS px relative to the canvas. */
   pointer: { kind: 'mouse' | 'touch'; x: number; y: number } | null;
+  /** The finger steering on the slope (the first one down), kept across renders. */
+  finger: number | null;
   /** The mouse steers until a key is pressed, and again once it moves. */
   mouseMode: boolean;
   tiltAim: number | null;
@@ -144,6 +146,7 @@ export function newRig(): Rig {
     queue: [],
     downHeld: false,
     pointer: null,
+    finger: null,
     mouseMode: false,
     tiltAim: null,
     trail: [],

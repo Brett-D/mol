@@ -88,12 +88,11 @@ export function canvasPointer(rig: Rig, canvasRef: RefObject<HTMLCanvasElement |
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
   // Only the first finger on the slope steers; a second one can't take over or end it.
-  let finger: number | null = null;
   const end = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') {
       if (e.type === 'pointerleave') rig.pointer = null;
-    } else if (e.pointerId === finger) {
-      finger = null;
+    } else if (e.pointerId === rig.finger) {
+      rig.finger = null;
       rig.pointer = null;
     }
   };
@@ -107,8 +106,8 @@ export function canvasPointer(rig: Rig, canvasRef: RefObject<HTMLCanvasElement |
         return;
       }
       e.preventDefault();
-      if (finger !== null) return;
-      finger = e.pointerId;
+      if (rig.finger !== null) return;
+      rig.finger = e.pointerId;
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       rig.pointer = { kind: 'touch', ...pos(e) };
     },
@@ -116,7 +115,7 @@ export function canvasPointer(rig: Rig, canvasRef: RefObject<HTMLCanvasElement |
       if (e.pointerType === 'mouse') {
         rig.mouseMode = true;
         rig.pointer = { kind: 'mouse', ...pos(e) };
-      } else if (e.pointerId === finger) rig.pointer = { kind: 'touch', ...pos(e) };
+      } else if (e.pointerId === rig.finger) rig.pointer = { kind: 'touch', ...pos(e) };
     },
     onPointerUp: end,
     onPointerCancel: end,
