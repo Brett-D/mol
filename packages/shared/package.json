@@ -1,0 +1,21 @@
+{
+  "name": "@mol/shared",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./b64": "./src/b64.ts",
+    "./rich": "./src/rich.ts",
+    "./protocol": "./src/protocol.ts",
+    "./crypto": "./src/crypto.ts",
+    "./names": "./src/names.ts",
+    "./content": "./src/content.ts"
+  },
+  "dependencies": {
+    "libsodium-wrappers-sumo": "^0.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/libsodium-wrappers-sumo": "^0.7.8"
+  }
+}

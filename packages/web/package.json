@@ -1,0 +1,21 @@
+{
+  "name": "@mol/web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:desktop": "vite build --mode desktop --outDir ../desktop/app"
+  },
+  "dependencies": {
+    "@mol/shared": "*",
+    "@preact/signals": "^2.11.4",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "fake-indexeddb": "^6.2.8",
+    "vite": "^8.4.0"
+  }
+}

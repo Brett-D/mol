@@ -1,0 +1,401 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { buildApp, type BuiltApp } from '../src/app.ts';
+import { loadConfig } from '../src/config.ts';
+import { getSetting } from '../src/db.ts';
+import {
+  cryptoReady,
+  decryptMessage,
+  deriveFromPassword,
+  encryptMessage,
+  type Identity,
+  makeRecovery,
+  newEpochKey,
+  newIdentity,
+  newRecoveryCode,
+  newSalt,
+  openEpoch,
+  randomId,
+  resealEpoch,
+  sealEpoch,
+  unwrapIdentity,
+  wrapIdentity,
+} from '@mol/shared/crypto';
+import { fromB64, toB64 } from '@mol/shared/b64';
+import type { Conversation, ConvState, EpochKeyRow, Kdf, PublicUser, WireMessage } from '@mol/shared/protocol';
+
+const KDF: Kdf = { alg: 'argon2id13', ops: 1, mem: 8 * 1024 * 1024 };
+const SECRET_MARKER = 'PLAINTEXT-CANARY-7f3a';
+
+let built: BuiltApp;
+let dataDir: string;
+let base: string;
+
+class Client {
+  cookie = '';
+  id!: string;
+  identity!: Identity;
+  keyVersion = 1;
+  constructor(public name: string) {}
+
+  async req<T = any>(method: string, url: string, body?: unknown, raw?: Buffer): Promise<{ status: number; body: T }> {
+    const res = await built.app.inject({
+      method: method as 'GET',
+      url,
+      headers: {
+        'x-mol': '1',
+        ...(this.cookie ? { cookie: this.cookie } : {}),
+        ...(raw ? { 'content-type': 'application/octet-stream' } : {}),
+      },
+      ...(raw ? { payload: raw } : body !== undefined ? { payload: body as object } : {}),
+    });
+    const set = res.headers['set-cookie'];
+    if (set) {
+      const c = (Array.isArray(set) ? set : [set]).find((s) => s.startsWith('mol_sid='));
+      if (c) this.cookie = c.split(';')[0];
+    }
+    let parsed: unknown = res.body;
+    try {
+      parsed = res.json();
+    } catch {
+      /* not json */
+    }
+    return { status: res.statusCode, body: parsed as T };
+  }
+
+  async signup(extra: Record<string, unknown>, password = 'pw-' + this.name) {
+    this.identity = newIdentity();
+    const salt = newSalt();
+    const { authKey, wrapKey } = deriveFromPassword(password, salt, KDF, { allowWeak: true });
+    const r = await this.req('POST', '/api/auth/signup', {
+      screenName: this.name,
+      salt,
+      kdf: KDF,
+      authKey: toB64(authKey),
+      boxPk: toB64(this.identity.boxPk),
+      signPk: toB64(this.identity.signPk),
+      wrappedKeys: wrapIdentity(this.identity, wrapKey),
+      recovery: makeRecovery(this.identity, newRecoveryCode()),
+      ...extra,
+    });
+    if (r.status === 200) this.id = r.body.me.id;
+    return r;
+  }
+
+  async users(): Promise<PublicUser[]> {
+    return (await this.req('GET', '/api/users')).body;
+  }
+
+  async keyFor(userId: string): Promise<{ boxPk: Uint8Array; signPk: Uint8Array; keyVersion: number }> {
+    const u = (await this.users()).find((x) => x.id === userId)!;
+    return { boxPk: fromB64(u.boxPk), signPk: fromB64(u.signPk), keyVersion: u.keyVersion };
+  }
+
+  /** Creates a new epoch covering the server's current recipients, like the web client does. */
+  async rotate(convId: string): Promise<{ id: string; key: Uint8Array }> {
+    const st: ConvState = (await this.req('GET', `/api/conversations/${convId}/state`)).body;
+    const key = newEpochKey();
+    const id = randomId();
+    const wraps = [];
+    for (const r of st.recipients) {
+      const k = await this.keyFor(r.userId);
+      wraps.push({ userId: r.userId, keyVersion: r.keyVersion, wrapped: sealEpoch(key, convId, id, this.identity, k.boxPk) });
+    }
+    const res = await this.req('POST', `/api/conversations/${convId}/epochs`, { id, wraps });
+    expect(res.status).toBe(200);
+    return { id, key };
+  }
+
+  async send(convId: string, epoch: { id: string; key: Uint8Array }, text: string) {
+    const msgId = randomId();
+    const wire = encryptMessage({ convId, epochId: epoch.id, msgId, senderId: this.id }, epoch.key, this.identity.signSk, {
+      v: 1,
+      type: 'text',
+      rich: { runs: [{ text }] },
+    });
+    return this.req('POST', `/api/conversations/${convId}/messages`, { id: msgId, epochId: epoch.id, ...wire });
+  }
+
+  async readAll(convId: string): Promise<string[]> {
+    const keys: EpochKeyRow[] = (await this.req('GET', `/api/conversations/${convId}/keys`)).body;
+    const msgs: WireMessage[] = (await this.req('GET', `/api/conversations/${convId}/messages`)).body;
+    const out: string[] = [];
+    for (const m of msgs) {
+      const row = keys.find((k) => k.epochId === m.epochId);
+      if (!row) {
+        out.push('<no key>');
+        continue;
+      }
+      const creator = await this.keyFor(row.creatorId);
+      const key = openEpoch(row.wrapped, convId, m.epochId, this.identity, creator.signPk);
+      const sender = await this.keyFor(m.senderId);
+      const c = decryptMessage(
+        { convId, epochId: m.epochId, msgId: m.id, senderId: m.senderId },
+        m,
+        key,
+        sender.signPk,
+      ) as { rich: { runs: { text: string }[] } };
+      out.push(c.rich.runs[0].text);
+    }
+    return out;
+  }
+}
+
+const admin = new Client('Admin Max');
+const alice = new Client('Alice');
+const bob = new Client('Bob B');
+const carol = new Client('Carol');
+
+beforeAll(async () => {
+  await cryptoReady();
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mol-test-'));
+  built = await buildApp(loadConfig({ dataDir, adminSetupCode: 'setup-123', logLevel: 'silent', webDist: path.join(dataDir, 'nope') }));
+  base = await built.app.listen({ port: 0, host: '127.0.0.1' });
+});
+
+afterAll(async () => {
+  await built?.app.close();
+  built?.ctx.db.close();
+  try {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  } catch {
+    /* Windows may still hold the db file briefly */
+  }
+});
+
+describe('signup and login', () => {
+  it('lets the first admin in with the setup code, then enforces invites', async () => {
+    expect((await alice.signup({})).body.error).toBe('invite_required');
+    expect((await admin.signup({ adminCode: 'wrong' })).status).toBe(403);
+    const r = await admin.signup({ adminCode: 'setup-123' });
+    expect(r.status).toBe(200);
+    expect(r.body.me.isAdmin).toBe(true);
+    expect((await new Client('Sneaky').signup({ adminCode: 'setup-123' })).body.error).toBe('bad_admin_code');
+
+    const inv = await admin.req('POST', '/api/admin/invites', { maxUses: 1, expiresDays: 1 });
+    const code = inv.body.code;
+    expect((await alice.signup({ invite: code })).status).toBe(200);
+    expect((await bob.signup({ invite: code })).body.error).toBe('invite_required');
+    expect((await new Client('alice').signup({ invite: (await admin.req('POST', '/api/admin/invites', {})).body.code })).body.error).toBe(
+      'name_taken',
+    );
+  });
+
+  it('supports the open signup link and the closed mode', async () => {
+    await admin.req('PUT', '/api/admin/settings', { signupMode: 'both' });
+    const token = getSetting(built.ctx.db, 'signup_token')!;
+    expect((await bob.signup({ signupToken: 'nope' })).status).toBe(403);
+    expect((await bob.signup({ signupToken: token })).status).toBe(200);
+    expect((await carol.signup({ signupToken: token })).status).toBe(200);
+    await admin.req('PUT', '/api/admin/settings', { signupMode: 'closed' });
+    expect((await new Client('Dave').signup({ signupToken: token })).body.error).toBe('signup_closed');
+    expect((await alice.req('PUT', '/api/admin/settings', { signupMode: 'open' })).status).toBe(403);
+  });
+
+  it('logs in with the derived key without revealing which names exist', async () => {
+    const pre = await new Client('x').req('POST', '/api/auth/prelogin', { screenName: 'alice' });
+    const fake1 = await new Client('x').req('POST', '/api/auth/prelogin', { screenName: 'nobody' });
+    const fake2 = await new Client('x').req('POST', '/api/auth/prelogin', { screenName: 'nobody' });
+    expect(fake1.body.salt).toBe(fake2.body.salt);
+    expect(Object.keys(fake1.body).sort()).toEqual(Object.keys(pre.body).sort());
+
+    const dev2 = new Client('Alice');
+    const { authKey, wrapKey } = deriveFromPassword('pw-Alice', pre.body.salt, pre.body.kdf, { allowWeak: true });
+    const bad = await dev2.req('POST', '/api/auth/login', { screenName: 'ALICE', authKey: toB64(new Uint8Array(32)) });
+    expect(bad.status).toBe(401);
+    const ok = await dev2.req('POST', '/api/auth/login', { screenName: 'ALICE', authKey: toB64(authKey) });
+    expect(ok.status).toBe(200);
+    expect(toB64(unwrapIdentity(ok.body.wrappedKeys, wrapKey).signPk)).toBe(toB64(alice.identity.signPk));
+  });
+
+  it('rejects state-changing requests without the anti-CSRF header', async () => {
+    const res = await built.app.inject({ method: 'PUT', url: '/api/profile', headers: { cookie: alice.cookie }, payload: { profile: { runs: [] } } });
+    expect(res.statusCode).toBe(403);
+  });
+});
+
+describe('encrypted conversations', () => {
+  let im: Conversation;
+
+  it('delivers IMs that only members can decrypt, and sees history on a second device', async () => {
+    im = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;
+    expect((await bob.req('POST', '/api/conversations/im', { userId: alice.id })).body.id).toBe(im.id);
+    const ep = await alice.rotate(im.id);
+    expect((await alice.send(im.id, ep, `hi bob ${SECRET_MARKER}`)).status).toBe(200);
+    const ep2 = await bob.rotate(im.id);
+    await bob.send(im.id, ep2, 'hey alice');
+    expect(await bob.readAll(im.id)).toEqual([`hi bob ${SECRET_MARKER}`, 'hey alice']);
+    expect(await alice.readAll(im.id)).toEqual([`hi bob ${SECRET_MARKER}`, 'hey alice']);
+    expect((await carol.req('GET', `/api/conversations/${im.id}/messages`)).status).toBe(404);
+  });
+
+  it('refuses an epoch that does not cover exactly the current recipients', async () => {
+    const key = newEpochKey();
+    const id = randomId();
+    const res = await alice.req('POST', `/api/conversations/${im.id}/epochs`, {
+      id,
+      wraps: [{ userId: alice.id, keyVersion: 1, wrapped: sealEpoch(key, im.id, id, alice.identity, alice.identity.boxPk) }],
+    });
+    expect(res.body.error).toBe('recipients_changed');
+  });
+
+  it('gives invited room members the full history and locks out people who leave', async () => {
+    const key = newEpochKey();
+    const epochId = randomId();
+    const room = (
+      await alice.req('POST', '/api/conversations/room', {
+        name: 'Friday Night',
+        epoch: { id: epochId, wraps: [{ userId: alice.id, keyVersion: 1, wrapped: sealEpoch(key, 'x', epochId, alice.identity, alice.identity.boxPk) }] },
+      })
+    ).body as Conversation;
+    // Epoch keys are bound to the conversation id, so the creator re-keys once the id is known.
+    let ep = await alice.rotate(room.id);
+    await alice.send(room.id, ep, 'first!');
+
+    const inviteWith = async (inviter: Client, invitee: Client, convId: string) => {
+      const keys: EpochKeyRow[] = (await inviter.req('GET', `/api/conversations/${convId}/keys`)).body;
+      const target = await inviter.keyFor(invitee.id);
+      const wraps = keys
+        .filter((k) => {
+          try {
+            resealEpoch(k.wrapped, inviter.identity, target.boxPk);
+            return true;
+          } catch {
+            return false;
+          }
+        })
+        .map((k) => ({ epochId: k.epochId, keyVersion: target.keyVersion, wrapped: resealEpoch(k.wrapped, inviter.identity, target.boxPk) }));
+      return inviter.req('POST', `/api/conversations/${convId}/invite`, { userId: invitee.id, message: 'join us', wraps });
+    };
+
+    expect((await inviteWith(alice, bob, room.id)).status).toBe(200);
+    expect((await bob.req('GET', '/api/invites')).body[0].name).toBe('Friday Night');
+    // Pending invitees are covered by the current epoch, so messages sent before they accept are readable too.
+    await alice.send(room.id, ep, 'before bob accepts');
+    expect((await bob.req('POST', `/api/conversations/${room.id}/accept`)).status).toBe(200);
+    expect(await bob.readAll(room.id)).toEqual(['first!', 'before bob accepts']);
+
+    expect((await inviteWith(bob, carol, room.id)).status).toBe(200);
+    await carol.req('POST', `/api/conversations/${room.id}/accept`);
+    await bob.send(room.id, ep, 'hi carol');
+    expect(await carol.readAll(room.id)).toEqual(['first!', 'before bob accepts', 'hi carol']);
+
+    await carol.req('POST', `/api/conversations/${room.id}/leave`);
+    expect((await alice.send(room.id, ep, 'carol could read this')).body.error).toBe('recipients_changed');
+    ep = await alice.rotate(room.id);
+    expect((await alice.send(room.id, ep, 'after carol left')).status).toBe(200);
+    expect((await carol.req('GET', `/api/conversations/${room.id}/messages`)).status).toBe(404);
+    expect((await bob.readAll(room.id)).at(-1)).toBe('after carol left');
+  });
+
+  it('enforces Block for IMs and hides presence', async () => {
+    const ws = await connect(alice);
+    await bob.req('PUT', `/api/blocks/${alice.id}`);
+    const ep = await alice.rotate(im.id);
+    expect((await alice.send(im.id, ep, 'can you hear me')).body.error).toBe('unavailable');
+    const bobView = (await bob.users()).find((u) => u.id === alice.id)!;
+    expect(bobView.presence.online).toBe(false);
+    const carolView = (await carol.users()).find((u) => u.id === alice.id)!;
+    expect(carolView.presence.online).toBe(true);
+    await bob.req('DELETE', `/api/blocks/${alice.id}`);
+    expect((await alice.send(im.id, ep, 'unblocked')).status).toBe(200);
+    ws.close();
+  });
+
+  it('only allows warning someone who messaged you, once per message, with decay-free stacking', async () => {
+    expect((await carol.req('POST', '/api/warn', { userId: alice.id })).body.error).toBe('warn_not_allowed');
+    expect((await bob.req('POST', '/api/warn', { userId: alice.id })).body.level).toBe(10);
+    expect((await bob.req('POST', '/api/warn', { userId: alice.id })).body.error).toBe('already_warned');
+    const ep = await alice.rotate(im.id).catch(() => null);
+    const st: ConvState = (await alice.req('GET', `/api/conversations/${im.id}/state`)).body;
+    expect(st.latestEpoch).not.toBeNull();
+    await alice.send(im.id, ep!, 'sorry');
+    expect((await bob.req('POST', '/api/warn', { userId: alice.id, anonymous: true })).body.level).toBe(13);
+    expect((await alice.users()).find((u) => u.id === alice.id)!.presence.warning).toBe(13);
+  });
+
+  it('pushes messages and typing over the WebSocket', async () => {
+    const ws = await connect(bob);
+    const got: any[] = [];
+    ws.on('message', (d) => got.push(JSON.parse(String(d))));
+    const aws = await connect(alice);
+    aws.send(JSON.stringify({ t: 'typing', convId: im.id, state: 'typing' }));
+    const ep = await alice.rotate(im.id);
+    await alice.send(im.id, ep, 'live');
+    await waitFor(() => got.some((m) => m.t === 'msg') && got.some((m) => m.t === 'typing'));
+    expect(got.find((m) => m.t === 'typing')).toMatchObject({ convId: im.id, userId: alice.id, state: 'typing' });
+    ws.close();
+    aws.close();
+  });
+});
+
+describe('files, admin and storage', () => {
+  it('stores encrypted file blocks for members only', async () => {
+    const im: Conversation = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;
+    const f = await alice.req('POST', '/api/files', { convId: im.id, size: 10 });
+    expect(f.body.upload.kind).toBe('local');
+    const data = Buffer.from('ciphertext-bytes');
+    expect((await alice.req('PUT', `${f.body.upload.url}/0`, undefined, data)).status).toBe(200);
+    expect((await bob.req('PUT', `${f.body.upload.url}/1`, undefined, data)).status).toBe(404);
+    expect((await alice.req('POST', `/api/files/${f.body.fileId}/commit`, { blocks: 1 })).body.size).toBe(data.length);
+    const dl = await bob.req('GET', `/api/files/${f.body.fileId}/download`);
+    expect((await bob.req('GET', dl.body.url)).body).toBe('ciphertext-bytes');
+    expect((await carol.req('GET', dl.body.url)).status).toBe(404);
+    expect((await alice.req('POST', '/api/files', { convId: im.id, size: 5 * 1024 ** 3 })).status).toBe(413);
+  });
+
+  it('resets a password with brand-new keys via an admin link', async () => {
+    const r = await admin.req('POST', `/api/admin/users/${carol.id}/reset`);
+    const token = new URL(r.body.link).searchParams.get('reset')!;
+    const fresh = new Client('Carol');
+    expect((await fresh.req('GET', `/api/auth/reset/${token}`)).body.screenName).toBe('Carol');
+    const id = newIdentity();
+    const salt = newSalt();
+    const { authKey, wrapKey } = deriveFromPassword('new-pw', salt, KDF, { allowWeak: true });
+    const res = await fresh.req('POST', '/api/auth/reset/finish', {
+      resetToken: token,
+      salt,
+      kdf: KDF,
+      authKey: toB64(authKey),
+      boxPk: toB64(id.boxPk),
+      signPk: toB64(id.signPk),
+      wrappedKeys: wrapIdentity(id, wrapKey),
+      recovery: makeRecovery(id, newRecoveryCode()),
+    });
+    expect(res.body.me.keyVersion).toBe(2);
+    expect((await carol.req('GET', '/api/me')).status).toBe(401);
+    expect((await fresh.req('GET', `/api/auth/reset/${token}`)).status).toBe(404);
+  });
+
+  it('never stores message plaintext', async () => {
+    const dbFile = fs.readFileSync(path.join(dataDir, 'mol.db'));
+    expect(dbFile.includes(Buffer.from(SECRET_MARKER))).toBe(false);
+    expect(dbFile.includes(Buffer.from('first!'))).toBe(false);
+  });
+
+  it('reports admin stats only to admins', async () => {
+    expect((await alice.req('GET', '/api/admin/stats')).status).toBe(403);
+    const s = await admin.req('GET', '/api/admin/stats');
+    expect(s.body.users).toBe(4);
+    expect(s.body.messages).toBeGreaterThan(5);
+  });
+});
+
+function connect(c: Client): Promise<WebSocket> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(base.replace('http', 'ws') + '/ws', { headers: { cookie: c.cookie, origin: base } });
+    ws.once('message', () => resolve(ws));
+    ws.once('error', reject);
+  });
+}
+
+async function waitFor(fn: () => boolean, ms = 3000) {
+  const start = Date.now();
+  while (!fn()) {
+    if (Date.now() - start > ms) throw new Error('timeout');
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}

@@ -1,0 +1,170 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  screen_name TEXT NOT NULL,
+  sn_norm TEXT NOT NULL UNIQUE,
+  salt TEXT NOT NULL,
+  kdf TEXT NOT NULL,
+  auth_hash TEXT NOT NULL,
+  box_pk TEXT NOT NULL,
+  sign_pk TEXT NOT NULL,
+  key_version INTEGER NOT NULL DEFAULT 1,
+  wrapped_keys TEXT NOT NULL,
+  recovery_wrapped TEXT NOT NULL,
+  recovery_hash TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  disabled INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  profile TEXT,
+  icon BLOB,
+  icon_type TEXT,
+  icon_version INTEGER NOT NULL DEFAULT 0,
+  warning REAL NOT NULL DEFAULT 0,
+  warning_at INTEGER NOT NULL DEFAULT 0,
+  kicked_until INTEGER NOT NULL DEFAULT 0,
+  vault TEXT,
+  vault_version INTEGER NOT NULL DEFAULT 0,
+  reset_hash TEXT,
+  reset_expires INTEGER
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  device TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  remember INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS invites (
+  code TEXT PRIMARY KEY,
+  created_by TEXT,
+  max_uses INTEGER NOT NULL,
+  uses INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  name TEXT,
+  im_key TEXT UNIQUE,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS members (
+  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at INTEGER NOT NULL,
+  last_read INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (conv_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS members_user ON members(user_id);
+CREATE TABLE IF NOT EXISTS room_invites (
+  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  inviter_id TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (conv_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS epochs (
+  id TEXT PRIMARY KEY,
+  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  creator_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  ord INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS epochs_conv ON epochs(conv_id, ord);
+CREATE TABLE IF NOT EXISTS epoch_keys (
+  epoch_id TEXT NOT NULL REFERENCES epochs(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  key_version INTEGER NOT NULL,
+  wrapped TEXT NOT NULL,
+  PRIMARY KEY (epoch_id, user_id, key_version)
+);
+CREATE INDEX IF NOT EXISTS epoch_keys_user ON epoch_keys(user_id);
+CREATE TABLE IF NOT EXISTS messages (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL,
+  epoch_id TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  ct TEXT NOT NULL,
+  sig TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_conv ON messages(conv_id, seq);
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY,
+  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  uploader_id TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  committed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS blocks (
+  blocker_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+CREATE TABLE IF NOT EXISTS warn_log (
+  warner_id TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+`;
+
+export type Db = DatabaseSync;
+
+export function openDb(dataDir: string | ':memory:'): Db {
+  let file = ':memory:';
+  if (dataDir !== ':memory:') {
+    fs.mkdirSync(dataDir, { recursive: true });
+    file = path.join(dataDir, 'mol.db');
+  }
+  const db = new DatabaseSync(file);
+  // App Service's /home is a network share, where WAL is unsafe; the classic rollback journal works there.
+  db.exec('PRAGMA journal_mode = DELETE; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec(SCHEMA);
+  return db;
+}
+
+export function tx<T>(db: Db, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+export function getSetting(db: Db, key: string): string | null {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+  return row?.value ?? null;
+}
+
+export function setSetting(db: Db, key: string, value: string): void {
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
+    key,
+    value,
+  );
+}

@@ -1,0 +1,37 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+export interface Config {
+  port: number;
+  host: string;
+  dataDir: string;
+  publicUrl: string;
+  adminSetupCode: string | null;
+  storageAccountUrl: string | null;
+  webDist: string;
+  secureCookies: boolean;
+  production: boolean;
+  logLevel: string;
+}
+
+export function loadConfig(overrides: Partial<Config> = {}): Config {
+  const env = process.env;
+  const production = env.NODE_ENV === 'production';
+  const port = Number(env.PORT || 8080);
+  return {
+    port,
+    host: env.HOST || '0.0.0.0',
+    dataDir: env.DATA_DIR || path.resolve(process.cwd(), '.data'),
+    publicUrl: (env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/$/, ''),
+    adminSetupCode: env.ADMIN_SETUP_CODE || null,
+    storageAccountUrl: env.STORAGE_ACCOUNT_URL || null,
+    // In the bundled build, server.mjs sits next to public/; in dev, use the Vite output.
+    webDist: env.WEB_DIST || (here.endsWith('dist') ? path.join(here, 'public') : path.resolve(here, '../../web/dist')),
+    secureCookies: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : production,
+    production,
+    logLevel: env.LOG_LEVEL || (production ? 'info' : 'warn'),
+    ...overrides,
+  };
+}
