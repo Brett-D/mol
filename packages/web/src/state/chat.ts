@@ -805,10 +805,24 @@ export function sendVisible(): void {
   socket?.send({ t: 'visible', visible: document.visibilityState === 'visible' });
 }
 
-/** Opens a conversation (from a notification tap). */
+/** A chat a notification asked for before we were signed on; opened once sign-on finishes. */
+let pendingConv: string | null = null;
+
+/** Opens a conversation (from a notification tap), or remembers it until you've signed on. */
 export function openConversation(convId: string): void {
-  const c = conversations.value.get(convId);
-  if (c) openWin(c.type === 'im' ? 'im' : 'room', { convId: c.id }, { key: convWindowKey(c) });
+  const c = me.value ? conversations.value.get(convId) : undefined;
+  if (!c) {
+    pendingConv = convId;
+    return;
+  }
+  pendingConv = null;
+  openWin(c.type === 'im' ? 'im' : 'room', { convId: c.id }, { key: convWindowKey(c) });
+}
+
+export function openPendingConversation(): void {
+  const id = pendingConv;
+  pendingConv = null;
+  if (id && conversations.value.has(id)) openConversation(id);
 }
 
 export function sendStatus(): void {

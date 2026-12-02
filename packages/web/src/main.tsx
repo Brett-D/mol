@@ -31,7 +31,8 @@ async function boot() {
     }
   }
   const openConv = q.get('conv');
-  if (resumed && openConv) {
+  if (openConv) {
+    // Opens now if we're signed on, otherwise right after signing on.
     openConversation(openConv);
     history.replaceState(null, '', '/');
   }

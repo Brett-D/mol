@@ -30,6 +30,7 @@ import {
   sendStatus,
   sendVisible,
   markConnected,
+  openPendingConversation,
   setSocket,
   sound,
   syncMissed,
@@ -223,6 +224,7 @@ async function start(m: Me, identity: Identity, remember: boolean, fresh: boolea
   await Promise.all([refreshConversations(), refreshBlocks()]);
   closeAll();
   openWin('buddylist');
+  openPendingConversation();
   connect();
   trackIdle();
   if (!fresh)
