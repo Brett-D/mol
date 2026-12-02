@@ -1,0 +1,747 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { FileRef } from '@mol/shared/content';
+import type { Conversation } from '@mol/shared/protocol';
+import { isEmptyRich, SMILEYS } from '@mol/shared/rich';
+import { errorText } from '../../lib/api.ts';
+import { domToRich, runCss } from '../../lib/editor.ts';
+import { downloadToBlob, formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
+import { isImage, prepareImage } from '../../lib/images.ts';
+import {
+  addSystemLine,
+  convTitle,
+  leaveRoom,
+  loadHistory,
+  markRead,
+  sendContent,
+  sendText,
+  sendTyping,
+  setBlocked,
+  warnUser,
+} from '../../state/chat.ts';
+import {
+  blocks,
+  type ChatMsg,
+  conversations,
+  convMessages,
+  keyChanged,
+  me,
+  typing,
+  userName,
+  users,
+  vault,
+} from '../../state/store.ts';
+import { activeWin, openWin } from '../../state/windows.ts';
+import {
+  ActionMenu,
+  BuddyIcon,
+  ColorPicker,
+  fmtTime,
+  isPhone,
+  type MenuItem,
+  MenuBar,
+  RichView,
+  SmileyPicker,
+  ui,
+  useClose,
+  useWin,
+} from '../components/common.tsx';
+
+// ---------------------------------------------------------------- send-rate meter
+
+const bucket = { tokens: 10, at: Date.now() };
+function bucketLevel(warning: number): number {
+  const now = Date.now();
+  bucket.tokens = Math.min(10, bucket.tokens + (now - bucket.at) / 1000);
+  bucket.at = now;
+  return bucket.tokens / (1 + warning / 25);
+}
+function spendBucket(warning: number) {
+  bucketLevel(warning);
+  bucket.tokens = Math.max(0, bucket.tokens - (1 + warning / 25));
+}
+
+function RateMeter() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, []);
+  const level = Math.min(10, Math.round(bucketLevel(me.value?.warning ?? 0) * 2));
+  return (
+    <div class="meter" title="Send rate">
+      {Array.from({ length: 10 }, (_, i) => (
+        <i key={i} class={`${i < level ? 'on' : ''} ${level <= 2 ? 'crit' : level <= 5 ? 'low' : ''}`} />
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- transcript
+
+function FileCard({ file }: { file: FileRef }) {
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  const isPic = file.mime.startsWith('image/');
+  const run = async (fn: () => Promise<void>) => {
+    setError('');
+    setProgress(0);
+    try {
+      await fn();
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setError(errorText(e));
+    } finally {
+      setProgress(null);
+    }
+  };
+  const view = () =>
+    run(async () => {
+      const blob = await downloadToBlob(file, (d, t) => setProgress(t ? d / t : 0));
+      const url = URL.createObjectURL(blob);
+      setPreview(url);
+      window.open(url, '_blank', 'noopener');
+    });
+  return (
+    <span class="file-card">
+      {file.thumb && (
+        <img
+          class="thumb"
+          src={preview ?? `data:image/jpeg;base64,${file.thumb}`}
+          alt={file.name}
+          onClick={() => void view()}
+          title="Open full picture"
+        />
+      )}
+      <span>
+        <img src={ui(isPic ? 'image' : 'file')} width={16} height={16} alt="" style={{ verticalAlign: '-3px' }} /> <b>{file.name}</b>{' '}
+        <span class="muted">({formatBytes(file.size)})</span>
+      </span>
+      <span class="row">
+        {isPic && (
+          <button class="btn" style={{ minWidth: 0 }} disabled={progress !== null} onClick={() => void view()}>
+            Open
+          </button>
+        )}
+        <button class="btn" style={{ minWidth: 0 }} disabled={progress !== null} onClick={() => void run(() => saveFile(file, (d, t) => setProgress(t ? d / t : 0)))}>
+          Save
+        </button>
+        {progress !== null && <span class="muted">{Math.round(progress * 100)}%</span>}
+      </span>
+      {error && <span class="err">{error}</span>}
+    </span>
+  );
+}
+
+function Line({ m, room }: { m: ChatMsg; room: boolean }) {
+  if (m.system) return <div class="line sys">{m.system}</div>;
+  if (m.content?.type === 'link') {
+    return (
+      <div class="line sys">
+        {m.senderId === me.value?.id ? 'You' : userName(m.senderId)} made an invite link for this room (expires{' '}
+        {new Date(m.content.link.expiresAt).toLocaleDateString()}).
+      </div>
+    );
+  }
+  const mine = m.senderId === me.value?.id;
+  const name = mine ? me.value!.screenName : userName(m.senderId);
+  const auto = m.content?.type === 'text' && m.content.auto;
+  const ts = vault.value.prefs.timestamps ? <span class="ts">({fmtTime(m.createdAt)})</span> : null;
+  return (
+    <div class={`line ${m.pending ? 'pending' : ''}`} data-msg={m.id}>
+      {ts}
+      <span class={`who ${mine ? 'me' : 'them'}`}>
+        {name}
+        {auto ? ' <AUTO-RESPONSE>' : ''}
+      </span>
+      :{' '}
+      {m.error ? (
+        <span class="bad">[{m.error}]</span>
+      ) : m.content?.type === 'text' ? (
+        <RichView rich={m.content.rich} />
+      ) : m.content?.type === 'file' ? (
+        <>
+          {m.content.rich && <RichView rich={m.content.rich} />}
+          <FileCard file={m.content.file} />
+        </>
+      ) : null}
+      {m.failed && <div class="failed">⚠ {m.failed}</div>}
+      {room && null}
+    </div>
+  );
+}
+
+function Transcript({ convId, room }: { convId: string; room: boolean }) {
+  const msgs = convMessages(convId).value;
+  const ref = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const [more, setMore] = useState(true);
+  const [loading, setLoading] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [msgs.length, msgs[msgs.length - 1]?.id, msgs[msgs.length - 1]?.pending]);
+
+  const onScroll = async () => {
+    const el = ref.current!;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (el.scrollTop < 20 && more && !loading && msgs.length >= 50) {
+      setLoading(true);
+      const h = el.scrollHeight;
+      const n = await loadHistory(convId, true).catch(() => 0);
+      if (n < 100) setMore(false);
+      requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - h));
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div class="transcript" ref={ref} onScroll={() => void onScroll()} role="log" aria-live="polite">
+      {loading && <div class="sys">Loading older messages...</div>}
+      {msgs.map((m) => (
+        <Line key={m.id} m={m} room={room} />
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- composer
+
+const SIZE_STEPS = [2, 3, 5];
+
+function Composer({ convId, disabled, onSent }: { convId: string; disabled?: string; onSent?: () => void }) {
+  const ed = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const picInput = useRef<HTMLInputElement>(null);
+  const [picker, setPicker] = useState<null | 'smiley' | 'fg' | 'bg'>(null);
+  const [showFmt, setShowFmt] = useState(!isPhone());
+  const [attachMenu, setAttachMenu] = useState<{ x: number; y: number } | null>(null);
+  const [uploads, setUploads] = useState<{ name: string; pct: number }[]>([]);
+  const [fg, setFg] = useState(vault.value.prefs.font.color ?? '#000000');
+  const [bgc, setBgc] = useState('#ffff00');
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const base = vault.value.prefs.font;
+  const phone = isPhone();
+
+  useEffect(() => {
+    try {
+      document.execCommand('styleWithCSS', false, 'false');
+    } catch {
+      /* not supported */
+    }
+    if (!phone) ed.current?.focus();
+  }, []);
+
+  const exec = (cmd: string, val?: string) => {
+    ed.current?.focus();
+    document.execCommand(cmd, false, val);
+  };
+
+  const onInput = () => {
+    sendTyping(convId, 'typing');
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => {
+      const empty = !ed.current?.textContent?.trim() && !ed.current?.querySelector('img');
+      sendTyping(convId, empty ? 'none' : 'entered');
+    }, 4000);
+  };
+
+  const send = async () => {
+    const el = ed.current;
+    if (!el || disabled) return;
+    const rich = domToRich(el, base);
+    if (isEmptyRich(rich)) return;
+    el.innerHTML = '';
+    sendTyping(convId, 'none');
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    spendBucket(me.value?.warning ?? 0);
+    onSent?.();
+    await sendText(convId, rich).catch(() => undefined);
+  };
+
+  const sendFiles = async (files: FileList | File[], asPicture: boolean) => {
+    for (const f of Array.from(files)) {
+      const entry = { name: f.name, pct: 0 };
+      setUploads((u) => [...u, entry]);
+      try {
+        const prepared = asPicture || isImage(f) ? await prepareImage(f) : { blob: f, name: f.name, mime: f.type || 'application/octet-stream' };
+        const ref = await uploadEncrypted(
+          convId,
+          prepared.blob,
+          { name: prepared.name, mime: prepared.mime, thumb: 'thumb' in prepared ? prepared.thumb : undefined, w: 'w' in prepared ? prepared.w : undefined, h: 'h' in prepared ? prepared.h : undefined },
+          (d, t) => setUploads((u) => u.map((x) => (x === entry ? { ...x, pct: t ? d / t : 1 } : x))),
+        );
+        await sendContent(convId, { v: 1, type: 'file', file: ref });
+      } catch (e) {
+        addSystemLine(convId, `Could not send ${f.name}: ${errorText(e)}`);
+      } finally {
+        setUploads((u) => u.filter((x) => x !== entry));
+      }
+    }
+  };
+
+  const insertSmiley = (id: string) => {
+    const s = SMILEYS.find((x) => x.id === id);
+    exec('insertHTML', `<img class="smiley" data-smiley="${id}" src="/smileys/${id}.png" alt="${s?.codes[0] ?? ''}">`);
+    onInput();
+  };
+
+  const addLink = () => {
+    const url = prompt('Link address (https://...)', 'https://');
+    if (!url || !/^(https?:\/\/|mailto:)/i.test(url)) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) exec('createLink', url);
+    else exec('insertHTML', `<a href="${url.replace(/"/g, '%22')}">${url.replace(/[<>&]/g, '')}</a>&nbsp;`);
+  };
+
+  const sizeStep = (dir: -1 | 0 | 1) => exec('fontSize', String(dir === 0 ? 3 : SIZE_STEPS[dir + 1]));
+
+  const fmtbar = (
+    <div class="fmtbar" onMouseDown={(e) => (e.target as HTMLElement).closest('button') && e.preventDefault()}>
+      <button class="fbtn" title="Text color" onClick={() => setPicker(picker === 'fg' ? null : 'fg')} style={{ color: fg, fontWeight: 'bold' }}>
+        A<span class="sw" style={{ background: fg }} />
+      </button>
+      <button class="fbtn" title="Background color" onClick={() => setPicker(picker === 'bg' ? null : 'bg')}>
+        <span style={{ background: bgc, padding: '0 3px', fontWeight: 'bold', border: '1px solid #888' }}>A</span>
+      </button>
+      <span class="sep" />
+      <button class="fbtn" title="Smaller text" onClick={() => sizeStep(-1)} style={{ fontSize: '10px' }}>
+        A
+      </button>
+      <button class="fbtn" title="Normal text" onClick={() => sizeStep(0)} style={{ fontSize: '13px' }}>
+        A
+      </button>
+      <button class="fbtn" title="Larger text" onClick={() => sizeStep(1)} style={{ fontSize: '16px' }}>
+        A
+      </button>
+      <span class="sep" />
+      <button class="fbtn" title="Bold" onClick={() => exec('bold')}>
+        <b>B</b>
+      </button>
+      <button class="fbtn" title="Italic" onClick={() => exec('italic')}>
+        <i style={{ fontFamily: 'Times New Roman' }}>I</i>
+      </button>
+      <button class="fbtn" title="Underline" onClick={() => exec('underline')}>
+        <u>U</u>
+      </button>
+      <span class="sep" />
+      <button class="fbtn" title="Insert link" onClick={addLink} style={{ color: '#0000ee', textDecoration: 'underline', fontWeight: 'bold' }}>
+        link
+      </button>
+      <button class="fbtn" title="Send a picture" onClick={() => picInput.current?.click()}>
+        <img src={ui('image')} alt="" />
+      </button>
+      <button class="fbtn" title="Send a file" onClick={() => fileInput.current?.click()}>
+        <img src={ui('file')} alt="" />
+      </button>
+      <button class="fbtn" title="Insert smiley" onClick={() => setPicker(picker === 'smiley' ? null : 'smiley')}>
+        <img src={ui('smiley')} alt="" />
+      </button>
+    </div>
+  );
+
+  return (
+    <div class="compose" style={{ position: 'relative' }}>
+      {showFmt && fmtbar}
+      {picker === 'smiley' && <SmileyPicker onPick={insertSmiley} onClose={() => setPicker(null)} style={{ top: '26px', right: '4px' }} />}
+      {picker === 'fg' && (
+        <ColorPicker
+          onPick={(c) => {
+            setFg(c);
+            exec('foreColor', c);
+          }}
+          onClose={() => setPicker(null)}
+          style={{ top: '26px', left: '4px' }}
+        />
+      )}
+      {picker === 'bg' && (
+        <ColorPicker
+          onPick={(c) => {
+            setBgc(c);
+            exec('hiliteColor', c);
+          }}
+          onClose={() => setPicker(null)}
+          style={{ top: '26px', left: '30px' }}
+        />
+      )}
+      {uploads.map((u, i) => (
+        <div key={i} class="typing-line">
+          Encrypting and sending {u.name}... {Math.round(u.pct * 100)}%
+        </div>
+      ))}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', flex: 1, minHeight: 0 }}>
+        {phone && (
+          <button class="ph-attach" aria-label="Formatting" onClick={() => setShowFmt(!showFmt)} style={showFmt ? { background: '#c1d2ee' } : undefined}>
+            A
+          </button>
+        )}
+        {phone && (
+          <button class="ph-attach" aria-label="Attach" onClick={(e) => setAttachMenu({ x: e.clientX, y: e.clientY })}>
+            <img src={ui('file')} alt="" />
+          </button>
+        )}
+        <div
+          ref={ed}
+          class="editor grow"
+          contentEditable={!disabled}
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Message"
+          data-placeholder={disabled ?? (phone ? 'Message' : '')}
+          style={{ ...runCss(base), alignSelf: 'stretch' }}
+          onInput={onInput}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !phone) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+          onPaste={(e) => {
+            e.preventDefault();
+            const files = e.clipboardData?.files;
+            if (files && files.length) return void sendFiles(files, true);
+            const text = e.clipboardData?.getData('text/plain') ?? '';
+            document.execCommand('insertText', false, text);
+          }}
+          onDrop={(e) => {
+            if (e.dataTransfer?.files.length) {
+              e.preventDefault();
+              void sendFiles(e.dataTransfer.files, false);
+            }
+          }}
+        />
+        {phone && (
+          <button class="ph-send" aria-label="Send" onClick={() => void send()} disabled={!!disabled}>
+            <img src={ui('send')} alt="" />
+          </button>
+        )}
+      </div>
+      <input ref={fileInput} type="file" multiple hidden onChange={(e) => {
+        const t = e.target as HTMLInputElement;
+        if (t.files) void sendFiles(t.files, false);
+        t.value = '';
+      }} />
+      <input ref={picInput} type="file" accept="image/*" multiple hidden onChange={(e) => {
+        const t = e.target as HTMLInputElement;
+        if (t.files) void sendFiles(t.files, true);
+        t.value = '';
+      }} />
+      {attachMenu && (
+        <ActionMenu
+          at={attachMenu}
+          onClose={() => setAttachMenu(null)}
+          items={[
+            { label: 'Photo or picture', onClick: () => picInput.current?.click() },
+            { label: 'File', onClick: () => fileInput.current?.click() },
+            { label: 'Smiley', onClick: () => setPicker('smiley') },
+            { label: 'Link', onClick: addLink },
+          ]}
+        />
+      )}
+      <ComposerApi send={send} />
+    </div>
+  );
+}
+
+/** Lets the IM window's big Send button reach the composer. */
+let currentSend: (() => Promise<void>) | null = null;
+function ComposerApi({ send }: { send: () => Promise<void> }) {
+  currentSend = send;
+  useEffect(() => () => void (currentSend = null), []);
+  return null;
+}
+
+function TypingLine({ convId, room }: { convId: string; room: boolean }) {
+  const t = typing.value.get(convId);
+  if (!t || t.size === 0) return <div class="typing-line" />;
+  const [uid, state] = [...t.entries()][0];
+  return (
+    <div class="typing-line">
+      <img src={ui('im')} alt="" />
+      {state === 'typing' ? `${userName(uid)} is typing...` : `${userName(uid)} has entered text.`}
+      {room && t.size > 1 ? ` (+${t.size - 1} more)` : ''}
+    </div>
+  );
+}
+
+function useMarkRead(c: Conversation | undefined) {
+  const win = useWin();
+  const msgs = c ? convMessages(c.id).value.length : 0;
+  const active = activeWin.value?.id === win.id;
+  useEffect(() => {
+    if (!c || !active) return;
+    if (document.visibilityState === 'visible') markRead(c.id);
+    const onVis = () => document.visibilityState === 'visible' && markRead(c.id);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [c?.id, c?.lastSeq, active, msgs]);
+}
+
+function useSplitter(initial: number) {
+  const [h, setH] = useState(initial);
+  const drag = useRef<{ y: number; h: number } | null>(null);
+  return {
+    height: h,
+    props: {
+      onPointerDown: (e: PointerEvent) => {
+        drag.current = { y: e.clientY, h };
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      },
+      onPointerMove: (e: PointerEvent) => {
+        if (drag.current) setH(Math.max(70, Math.min(320, drag.current.h - (e.clientY - drag.current.y))));
+      },
+      onPointerUp: () => (drag.current = null),
+    },
+  };
+}
+
+// ---------------------------------------------------------------- IM window
+
+export function imTitle(convId: string): string {
+  const c = conversations.value.get(convId);
+  if (!c) return 'Instant Message';
+  return `${me.value?.screenName ?? ''} : ${convTitle(c)} - Instant Message`;
+}
+
+export function IMWindow() {
+  const win = useWin();
+  const close = useClose();
+  const c = conversations.value.get(win.props.convId);
+  const otherId = c?.members.find((m) => m !== me.value?.id);
+  const other = otherId ? users.value.get(otherId) : undefined;
+  const [menu, setMenu] = useState<{ x: number; y: number; kind: 'warn' | 'people' } | null>(null);
+  const split = useSplitter(120);
+  useMarkRead(c);
+  useEffect(() => {
+    if (c) void loadHistory(c.id).catch(() => undefined);
+  }, [c?.id]);
+
+  if (!c || !otherId) return <div class="pad">This conversation is no longer available.</div>;
+  const blocked = blocks.value.has(otherId);
+  const changed = keyChanged.value.has(otherId);
+  const warning = me.value?.warning ?? 0;
+
+  const doWarn = async (anonymous: boolean) => {
+    try {
+      const level = await warnUser(otherId, anonymous);
+      addSystemLine(c.id, `You warned ${userName(otherId)}${anonymous ? ' anonymously' : ''}. Their warning level is now ${level}%.`);
+    } catch (e) {
+      addSystemLine(c.id, errorText(e));
+    }
+  };
+  const toggleBlock = async () => {
+    if (!blocked && !confirm(`Block ${userName(otherId)}? They won't be able to see you online or send you IMs.`)) return;
+    await setBlocked(otherId, !blocked).catch((e) => addSystemLine(c.id, errorText(e)));
+    addSystemLine(c.id, `${userName(otherId)} is ${blocked ? 'no longer' : 'now'} blocked.`);
+  };
+  const info = () => openWin('info', { userId: otherId }, { key: `info:${otherId}` });
+  const saveTranscript = () => {
+    const lines = convMessages(c.id).value.map((m) => {
+      const who = m.system ? '' : `${m.senderId === me.value?.id ? me.value?.screenName : userName(m.senderId)}: `;
+      const body = m.system ?? (m.content?.type === 'text' ? m.content.rich.runs.map((r) => r.text ?? `:${r.smiley}:`).join('') : m.content?.type === 'file' ? `[file] ${m.content.file.name}` : '[unreadable]');
+      return `[${new Date(m.createdAt).toLocaleString()}] ${who}${body}`;
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
+    a.download = `MOL IM with ${userName(otherId)}.txt`;
+    a.click();
+  };
+
+  const peopleItems: MenuItem[] = [
+    { label: 'Get Info', onClick: info },
+    { label: 'Warn...', onClick: () => setMenu({ x: 200, y: 200, kind: 'warn' }) },
+    { label: blocked ? 'Unblock' : 'Block', onClick: () => void toggleBlock() },
+    { label: 'Invite to Chat...', onClick: () => openWin('newroom', { inviteId: otherId }) },
+  ];
+  const disabledReason = blocked
+    ? 'You blocked this buddy.'
+    : changed
+      ? `${userName(otherId)}'s security key changed. Check Get Info before sending.`
+      : undefined;
+
+  return (
+    <div class="im">
+      {!isPhone() && (
+        <MenuBar
+          menus={[
+            { label: 'File', items: [{ label: 'Save conversation...', onClick: saveTranscript }, { sep: true }, { label: 'Close', onClick: close }] },
+            { label: 'Edit', items: [{ label: 'Clear window', onClick: () => (convMessages(c.id).value = []) }] },
+            { label: 'Insert', items: [{ label: 'Smiley, picture or file: use the toolbar', disabled: true }] },
+            { label: 'People', items: peopleItems },
+          ]}
+          right={`${me.value?.screenName}'s Warning Level: ${warning}%`}
+        />
+      )}
+      {changed && (
+        <div class="banner-warn">
+          <span class="grow">⚠ {userName(otherId)}'s security key changed. This happens after a password reset.</span>
+          <button class="btn" onClick={info}>
+            Review
+          </button>
+        </div>
+      )}
+      <div class="im-top">
+        <div class="icon-pane">
+          <BuddyIcon user={other} class="pixel" />
+        </div>
+        <Transcript convId={c.id} room={false} />
+      </div>
+      <TypingLine convId={c.id} room={false} />
+      <div class="split" {...split.props} />
+      <div class="im-bottom" style={isPhone() ? undefined : { height: `${split.height}px` }}>
+        <div class="icon-pane">
+          <BuddyIcon user={me.value ? users.value.get(me.value.id) : undefined} class="pixel" />
+        </div>
+        <Composer convId={c.id} disabled={disabledReason} />
+      </div>
+      <div class="im-buttons">
+        <button class="link" style={{ fontSize: '11px', alignSelf: 'center' }} onClick={info}>
+          Get Info
+        </button>
+        <div class="box">
+          <button class="tool-btn" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, kind: 'warn' })}>
+            <img src={ui('warn')} alt="" />
+            <span>
+              <u>W</u>arn
+            </span>
+          </button>
+          <button class="tool-btn" onClick={() => void toggleBlock()}>
+            <img src={ui('block')} alt="" />
+            <span>{blocked ? 'Unblock' : <><u>B</u>lock</>}</span>
+          </button>
+        </div>
+        <div class="spacer" />
+        <div class="box">
+          <button class="tool-btn" title="Change your buddy icon" onClick={() => openWin('profile', { tab: 'icon' })}>
+            <img src={ui('expressions')} alt="" />
+            Expressions
+          </button>
+        </div>
+        <div class="spacer" />
+        <div class="box">
+          <button class="tool-btn send-btn" disabled={!!disabledReason} onClick={() => void currentSend?.()}>
+            <img src={ui('send')} alt="" />
+            Send
+            <RateMeter />
+          </button>
+        </div>
+      </div>
+      {menu?.kind === 'warn' && (
+        <ActionMenu
+          at={menu}
+          title={`Warn ${userName(otherId)}?`}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: `Warn ${userName(otherId)}`, onClick: () => void doWarn(false) },
+            { label: 'Warn anonymously (smaller warning)', onClick: () => void doWarn(true) },
+          ]}
+        />
+      )}
+      {menu?.kind === 'people' && <ActionMenu at={menu} title={userName(otherId)} onClose={() => setMenu(null)} items={peopleItems} />}
+      <PhonePeopleHook onOpen={(x, y) => setMenu({ x, y, kind: 'people' })} />
+    </div>
+  );
+}
+
+/** Messenger mode shows a "People" button in the title bar; it calls this to open the menu. */
+export let openPeopleMenu: ((x: number, y: number) => void) | null = null;
+function PhonePeopleHook({ onOpen }: { onOpen: (x: number, y: number) => void }) {
+  openPeopleMenu = onOpen;
+  useEffect(() => () => void (openPeopleMenu = null), []);
+  return null;
+}
+
+// ---------------------------------------------------------------- chat room
+
+export function RoomWindow() {
+  const win = useWin();
+  const c = conversations.value.get(win.props.convId);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  useMarkRead(c);
+  useEffect(() => {
+    if (c) void loadHistory(c.id).catch(() => undefined);
+  }, [c?.id]);
+  if (!c) return <div class="pad">You are no longer in this chat room.</div>;
+
+  const leave = async () => {
+    if (!confirm(`Leave "${c.name}"? You'll need a new invite to come back.`)) return;
+    await leaveRoom(c.id).catch((e) => addSystemLine(c.id, errorText(e)));
+  };
+  const items: MenuItem[] = [
+    { label: 'Invite a buddy...', onClick: () => openWin('invite', { convId: c.id }, { key: `invite:${c.id}` }) },
+    { label: 'Invite link...', onClick: () => openWin('roomlink', { convId: c.id }, { key: `roomlink:${c.id}` }) },
+    { label: 'Leave chat room', onClick: () => void leave() },
+  ];
+  setRoomMenu(c.id, (x, y) => setMenu({ x, y }));
+
+  return (
+    <div class="room">
+      <div class="room-main">
+        {!isPhone() && (
+          <MenuBar
+            menus={[
+              { label: 'File', items: [{ label: 'Leave chat room', onClick: () => void leave() }] },
+              { label: 'People', items },
+            ]}
+            right={`${c.members.length} in room`}
+          />
+        )}
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingTop: isPhone() ? 0 : '4px' }}>
+          <Transcript convId={c.id} room />
+        </div>
+        <TypingLine convId={c.id} room />
+        <div class="im-bottom" style={isPhone() ? undefined : { height: '110px' }}>
+          <Composer convId={c.id} />
+        </div>
+        {!isPhone() && (
+          <div class="im-buttons">
+            <div class="spacer" />
+            <div class="box">
+              <button class="tool-btn send-btn" onClick={() => void currentSend?.()}>
+                <img src={ui('send')} alt="" />
+                Send
+                <RateMeter />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      <div class="room-side">
+        <b>People here ({c.members.length})</b>
+        <div class="room-people">
+          {c.members.map((id) => (
+            <div key={id}>
+              <BuddyIcon user={users.value.get(id)} class="pixel" />
+              {id === me.value?.id ? <b>{userName(id)}</b> : userName(id)}
+            </div>
+          ))}
+          {c.pending.map((id) => (
+            <div key={id} class="muted">
+              <BuddyIcon user={users.value.get(id)} class="pixel" />
+              {userName(id)} (invited)
+            </div>
+          ))}
+        </div>
+        <button class="btn" onClick={() => openWin('invite', { convId: c.id }, { key: `invite:${c.id}` })}>
+          Invite...
+        </button>
+        <button class="btn" onClick={() => openWin('roomlink', { convId: c.id }, { key: `roomlink:${c.id}` })}>
+          Invite link...
+        </button>
+        <button class="btn" onClick={() => void leave()}>
+          Leave
+        </button>
+      </div>
+      {menu && <ActionMenu at={menu} title={c.name ?? 'Chat'} onClose={() => setMenu(null)} items={items} />}
+    </div>
+  );
+}
+
+const roomMenus = new Map<string, (x: number, y: number) => void>();
+function setRoomMenu(convId: string, fn: (x: number, y: number) => void) {
+  roomMenus.set(convId, fn);
+}
+export function openRoomMenu(convId: string, x: number, y: number) {
+  roomMenus.get(convId)?.(x, y);
+}

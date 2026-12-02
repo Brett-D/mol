@@ -1,0 +1,332 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+
+/**
+ * Full MOL walkthrough with several real browser users. Each step builds on the previous one,
+ * so the tests run serially and share browser contexts.
+ */
+test.describe.configure({ mode: 'serial' });
+
+const PW = 'correct horse battery';
+const SECRET = 'TOPSECRET-e2e-canary';
+const FILE_SECRET = 'FILE-CANARY-e2e-1234';
+const dataDir = process.env.MOL_E2E_DATA!;
+
+let browser: Browser;
+let maxCtx: BrowserContext;
+let bobCtx: BrowserContext;
+let max: Page;
+let bob: Page;
+let inviteLink = '';
+
+async function newUser(b: Browser, opts: { mobile?: boolean } = {}) {
+  const ctx = await b.newContext(
+    opts.mobile
+      ? { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, acceptDownloads: true }
+      : { viewport: { width: 1280, height: 860 }, acceptDownloads: true },
+  );
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log(`[pageerror] ${e.message}`));
+  return { ctx, page };
+}
+
+const win = (p: Page, kind: string) => p.locator(`[data-win="${kind}"]`);
+const roomWin = (p: Page, name: string) => p.locator(`[data-win="room"][aria-label="Chat: ${name}"]`);
+
+async function signUp(p: Page, name: string, extra: { adminCode?: string } = {}) {
+  const w = win(p, 'signup');
+  await expect(w).toBeVisible();
+  await w.getByLabel('Screen name').fill(name);
+  await w.getByLabel('Password', { exact: true }).fill(PW);
+  await w.getByLabel('Confirm password').fill(PW);
+  if (extra.adminCode) await w.getByLabel(/Admin setup code/).fill(extra.adminCode);
+  await w.getByRole('button', { name: 'Sign Up' }).click();
+  const rc = win(p, 'recovery-code');
+  await expect(rc).toBeVisible({ timeout: 30_000 });
+  const code = (await rc.locator('.code-box').textContent())!;
+  expect(code).toMatch(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/);
+  await rc.getByLabel('I saved it').check();
+  await rc.getByRole('button', { name: 'Done' }).click();
+  await expect(win(p, 'buddylist')).toBeVisible();
+  return code;
+}
+
+async function imWindow(p: Page) {
+  const w = win(p, 'im').first();
+  await expect(w).toBeVisible();
+  return w;
+}
+
+async function typeAndSend(w: ReturnType<Page['locator']>, text: string) {
+  const ed = w.getByRole('textbox', { name: 'Message' });
+  await ed.click();
+  await ed.pressSequentially(text, { delay: 5 });
+  await ed.press('Enter');
+}
+
+test.beforeAll(async ({ browser: b }) => {
+  browser = b;
+  ({ ctx: maxCtx, page: max } = await newUser(b));
+  ({ ctx: bobCtx, page: bob } = await newUser(b));
+});
+
+test.afterAll(async () => {
+  await maxCtx?.close();
+  await bobCtx?.close();
+});
+
+test('first visit asks for a mode and remembers it', async () => {
+  await max.goto('/');
+  await expect(max.getByRole('heading', { name: 'Welcome to MOL' })).toBeVisible();
+  await max.click('[data-mode=xp]');
+  await expect(win(max, 'signon')).toBeVisible();
+  await expect(max.locator('.taskbar')).toBeVisible();
+  await max.reload();
+  await expect(max.getByRole('heading', { name: 'Welcome to MOL' })).toHaveCount(0);
+  await expect(win(max, 'signon')).toBeVisible();
+});
+
+test('the first admin signs up with the setup code and creates an invite', async () => {
+  await win(max, 'signon').getByRole('button', { name: 'Get a Screen Name' }).click();
+  await signUp(max, 'Max Admin', { adminCode: 'e2e-admin' });
+  await max.getByRole('button', { name: 'Start' }).click();
+  await max.getByRole('button', { name: 'MOL Admin' }).click();
+  const admin = win(max, 'admin');
+  await admin.getByRole('button', { name: 'Invites' }).click();
+  await admin.getByRole('spinbutton').first().fill('5');
+  await admin.getByRole('button', { name: 'Create' }).click();
+  await expect(admin.locator('.ok')).toContainText('Invite link copied');
+  const msg = await admin.locator('.ok').textContent();
+  inviteLink = msg!.match(/https?:\/\/\S+/)![0];
+  expect(inviteLink).toContain('?invite=');
+  await admin.locator('button.btn', { hasText: 'Close' }).click();
+});
+
+test('a friend joins with the invite link and appears on the buddy list', async () => {
+  await bob.goto(inviteLink);
+  await bob.click('[data-mode=xp]');
+  await signUp(bob, 'Bob Dobbs');
+  await expect(win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]')).toBeVisible();
+  await expect(win(bob, 'buddylist').locator('[data-buddy="Max Admin"]')).toBeVisible();
+});
+
+test('new members join the MOL Lounge automatically', async () => {
+  const lounge = roomWin(bob, 'MOL Lounge');
+  await expect(lounge).toBeVisible({ timeout: 20_000 });
+  await expect(lounge.locator('.transcript')).toContainText('Welcome to the MOL Lounge');
+  await lounge.getByLabel('Close').click();
+});
+
+test('IMs are delivered, with smileys, typing indicators and sounds of a door', async () => {
+  await win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]').dblclick();
+  const maxIm = await imWindow(max);
+  await expect(max.locator('.xp-window[data-win=im] .xp-title')).toContainText('Max Admin : Bob Dobbs - Instant Message');
+  await typeAndSend(maxIm, `hey bob ${SECRET} :-)`);
+
+  const bobIm = await imWindow(bob);
+  await expect(bobIm.locator('.transcript')).toContainText(`hey bob ${SECRET}`);
+  await expect(bobIm.locator('.transcript img.smiley')).toHaveCount(1);
+
+  const ed = bobIm.getByRole('textbox', { name: 'Message' });
+  await ed.click();
+  await ed.pressSequentially('typing a reply', { delay: 10 });
+  await expect(maxIm.locator('.typing-line')).toContainText('Bob Dobbs is typing');
+  await ed.press('Enter');
+  await expect(maxIm.locator('.transcript')).toContainText('typing a reply');
+  await expect(maxIm.locator('.typing-line')).not.toContainText('typing', { timeout: 10_000 });
+});
+
+test('a second device sees the full encrypted history', async () => {
+  const { ctx, page } = await newUser(browser);
+  await page.goto('/');
+  await page.click('[data-mode=xp]');
+  const so = win(page, 'signon');
+  await so.getByLabel('Screen Name').fill('max admin');
+  await so.getByLabel('Password', { exact: true }).fill(PW);
+  await so.getByRole('button', { name: 'Sign On' }).click();
+  await expect(win(page, 'buddylist')).toBeVisible({ timeout: 30_000 });
+  await win(page, 'buddylist').locator('[data-buddy="Bob Dobbs"]').dblclick();
+  const im = await imWindow(page);
+  await expect(im.locator('.transcript')).toContainText(`hey bob ${SECRET}`);
+  await expect(im.locator('.transcript')).toContainText('typing a reply');
+  await ctx.close();
+});
+
+test('encrypted files and pictures arrive intact', async () => {
+  const maxIm = await imWindow(max);
+  await maxIm.locator('input[type=file]:not([accept])').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(`hello file ${FILE_SECRET}\n`.repeat(50)),
+  });
+  const bobIm = await imWindow(bob);
+  const card = bobIm.locator('.file-card', { hasText: 'notes.txt' });
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  const dl = bob.waitForEvent('download');
+  await card.getByRole('button', { name: 'Save' }).click();
+  const file = await dl;
+  const text = fs.readFileSync((await file.path())!, 'utf8');
+  expect(text.startsWith(`hello file ${FILE_SECRET}`)).toBe(true);
+  expect(text.length).toBe(`hello file ${FILE_SECRET}\n`.length * 50);
+
+  const png = fs.readFileSync(path.resolve('packages/web/public/buddyicons/frog.gif'));
+  await maxIm.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'frog.gif', mimeType: 'image/gif', buffer: png });
+  await expect(bobIm.locator('.file-card', { hasText: 'frog.gif' }).locator('img.thumb')).toBeVisible({ timeout: 30_000 });
+});
+
+test('away messages send one auto-response', async () => {
+  await bob.getByRole('button', { name: 'Away' }).click();
+  const away = win(bob, 'away');
+  await away.locator('textarea').fill('Gone fishing, %n!');
+  await away.getByRole('button', { name: "I'm Away" }).click();
+  await expect(win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]')).toContainText('away');
+  const maxIm = await imWindow(max);
+  await typeAndSend(maxIm, 'you there?');
+  await expect(maxIm.locator('.transcript')).toContainText('Bob Dobbs <AUTO-RESPONSE>');
+  await expect(maxIm.locator('.transcript')).toContainText('Gone fishing, Max Admin!');
+  await typeAndSend(maxIm, 'hello?');
+  await expect(maxIm.locator('.line', { hasText: 'hello?' })).toBeVisible();
+  await expect(maxIm.locator('.transcript').getByText('<AUTO-RESPONSE>')).toHaveCount(1);
+  await win(bob, 'buddylist').getByRole('button', { name: 'Away' }).click();
+  await win(bob, 'away').getByRole('button', { name: "I'm Back" }).click();
+});
+
+test('chat rooms give late joiners the full history', async () => {
+  await win(max, 'buddylist').getByRole('button', { name: 'Chat' }).click();
+  const nr = win(max, 'newroom');
+  await nr.getByLabel('Chat room name').fill('Friday Night');
+  await nr.getByRole('button', { name: 'Create' }).click();
+  const inv = win(max, 'invite');
+  await inv.getByRole('checkbox').first().check();
+  await inv.getByRole('button', { name: 'Send Invite' }).click();
+  const room = roomWin(max, 'Friday Night');
+  await typeAndSend(room, 'room message one');
+
+  const invIn = win(bob, 'invite-in');
+  await expect(invIn).toContainText('Friday Night');
+  await invIn.getByRole('button', { name: 'Accept' }).click();
+  const bobRoom = roomWin(bob, 'Friday Night');
+  await expect(bobRoom.locator('.transcript')).toContainText('room message one');
+  await typeAndSend(bobRoom, 'bob was here');
+  await expect(room.locator('.transcript')).toContainText('bob was here');
+
+  // A third friend joins later and still reads everything.
+  const { ctx, page: carol } = await newUser(browser);
+  await carol.goto(inviteLink);
+  await carol.click('[data-mode=xp]');
+  await signUp(carol, 'Carol');
+  await room.getByRole('button', { name: 'Invite...' }).click();
+  const inv2 = win(max, 'invite');
+  await inv2.locator('label', { hasText: 'Carol' }).getByRole('checkbox').check();
+  await inv2.getByRole('button', { name: 'Send Invite' }).click();
+  await win(carol, 'invite-in').getByRole('button', { name: 'Accept' }).click();
+  const carolRoom = roomWin(carol, 'Friday Night');
+  await expect(carolRoom.locator('.transcript')).toContainText('room message one');
+  await expect(carolRoom.locator('.transcript')).toContainText('bob was here');
+  await expect(room.locator('.room-people')).toContainText('Carol');
+
+  carol.once('dialog', (d) => void d.accept());
+  await carolRoom.getByRole('button', { name: 'Leave' }).click();
+  await expect(room.locator('.transcript')).toContainText('Carol has left the room');
+  await typeAndSend(room, 'after carol left');
+  await expect(bobRoom.locator('.transcript')).toContainText('after carol left');
+  await ctx.close();
+});
+
+test('a share link brings a brand-new friend straight into the room', async () => {
+  const room = roomWin(max, 'Friday Night');
+  await room.getByRole('button', { name: 'Invite link...' }).click();
+  const lw = win(max, 'roomlink');
+  await lw.getByRole('button', { name: 'Create link' }).click();
+  const url = await lw.locator('[data-link]').getAttribute('data-link');
+  expect(url).toMatch(/\?room=[\w-]+#[\w-]+$/);
+  await expect(room.locator('.transcript')).toContainText('You made an invite link');
+  await lw.locator('button.btn', { hasText: 'Close' }).click();
+
+  const { ctx, page: dave } = await newUser(browser);
+  await dave.goto(url!);
+  await dave.click('[data-mode=xp]');
+  await expect(win(dave, 'signup')).toContainText('Friday Night');
+  await signUp(dave, 'Dave');
+  const daveRoom = roomWin(dave, 'Friday Night');
+  await expect(daveRoom).toBeVisible({ timeout: 20_000 });
+  await expect(daveRoom.locator('.transcript')).toContainText('room message one');
+  await expect(daveRoom.locator('.transcript')).toContainText('after carol left');
+  await expect(room.locator('.room-people')).toContainText('Dave');
+  await ctx.close();
+});
+
+test('warn and block work like the classic service', async () => {
+  await bob.locator('.task-btn', { hasText: 'Instant Message' }).click();
+  await max.locator('.task-btn', { hasText: 'Instant Message' }).click();
+  const bobIm = await imWindow(bob);
+  await bobIm.getByRole('button', { name: /Warn/ }).click();
+  await bob.getByRole('button', { name: 'Warn Max Admin', exact: true }).click();
+  const alert = max.locator('[data-win=alert]');
+  await expect(alert).toContainText('You have been warned by Bob Dobbs');
+  await expect(alert).toContainText('10%');
+  await alert.getByRole('button', { name: 'OK' }).click();
+  await expect(max.locator('.xp-window[data-win=im] .menubar')).toContainText("Max Admin's Warning Level: 10%");
+
+  bob.once('dialog', (d) => void d.accept());
+  await bobIm.getByRole('button', { name: /Block/ }).click();
+  await expect(win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]')).toHaveCount(0);
+  const maxIm = await imWindow(max);
+  await typeAndSend(maxIm, 'are you ignoring me');
+  await expect(maxIm.locator('.failed')).toContainText('not available');
+  await bobIm.getByRole('button', { name: 'Unblock' }).click();
+  await expect(win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]')).toBeVisible();
+});
+
+test('MOL Messenger mode is touch friendly and can switch back', async () => {
+  const { ctx, page } = await newUser(browser, { mobile: true });
+  await page.goto('/');
+  await expect(page.locator('[data-mode=messenger] .tag')).toContainText('Recommended');
+  await page.tap('[data-mode=messenger]');
+  await page.getByLabel('Screen Name').fill('Bob Dobbs');
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.getByRole('button', { name: 'Sign On' }).tap();
+  await expect(page.locator('.ph-tabs')).toBeVisible({ timeout: 30_000 });
+
+  const row = page.locator('[data-buddy="Max Admin"]');
+  const box = (await row.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await row.tap();
+  await expect(page.locator('.ph-bar')).toContainText('Max Admin');
+  await expect(page.locator('.transcript')).toContainText(`hey bob ${SECRET}`);
+  const ed = page.getByRole('textbox', { name: 'Message' });
+  await ed.tap();
+  await ed.pressSequentially('sent from my phone', { delay: 5 });
+  await page.getByRole('button', { name: 'Send' }).tap();
+  await expect((await imWindow(max)).locator('.transcript')).toContainText('sent from my phone');
+
+  await page.getByRole('button', { name: 'Back' }).tap();
+  await page.getByRole('button', { name: /Chats/ }).tap();
+  await expect(page.locator('[data-conv="Friday Night"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Me' }).tap();
+  await page.getByRole('button', { name: 'Switch to Windows XP desktop' }).tap();
+  await expect(page.locator('.taskbar')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.taskbar')).toBeVisible();
+  await ctx.close();
+});
+
+test('the server never stored any plaintext', async () => {
+  const hits: string[] = [];
+  const scan = (dir: string) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) scan(p);
+      else {
+        const buf = fs.readFileSync(p);
+        for (const marker of [SECRET, FILE_SECRET, 'room message one', 'Gone fishing', 'sent from my phone', 'Welcome to the MOL Lounge']) {
+          if (buf.includes(Buffer.from(marker))) hits.push(`${f.name}: ${marker}`);
+        }
+      }
+    }
+  };
+  scan(dataDir);
+  expect(hits).toEqual([]);
+  // The away message is intentionally plaintext (shared with everyone), but only kept in memory.
+});

@@ -16,16 +16,19 @@ import {
   newEpochKey,
   newIdentity,
   newRecoveryCode,
+  newLinkSecret,
   newSalt,
   openEpoch,
   randomId,
   resealEpoch,
+  roomLinkProof,
   sealEpoch,
   unwrapIdentity,
+  verifyRoomLinkProof,
   wrapIdentity,
 } from '@mol/shared/crypto';
 import { fromB64, toB64 } from '@mol/shared/b64';
-import type { Conversation, ConvState, EpochKeyRow, Kdf, PublicUser, WireMessage } from '@mol/shared/protocol';
+import type { Conversation, ConvState, EpochKeyRow, JoinRequest, Kdf, PublicUser, WireMessage } from '@mol/shared/protocol';
 
 const KDF: Kdf = { alg: 'argon2id13', ops: 1, mem: 8 * 1024 * 1024 };
 const SECRET_MARKER = 'PLAINTEXT-CANARY-7f3a';
@@ -332,6 +335,78 @@ describe('encrypted conversations', () => {
   });
 });
 
+describe('room share links and auto-join', () => {
+  const linkClient = new Client('Dana');
+  const eve = new Client('Eve');
+
+  async function wrapsFor(member: Client, convId: string, target: Client) {
+    const keys: EpochKeyRow[] = (await member.req('GET', `/api/conversations/${convId}/keys`)).body;
+    const t = await member.keyFor(target.id);
+    const out = [];
+    for (const k of keys) {
+      try {
+        out.push({ epochId: k.epochId, keyVersion: t.keyVersion, wrapped: resealEpoch(k.wrapped, member.identity, t.boxPk) });
+      } catch {
+        /* placeholder epoch */
+      }
+    }
+    return out;
+  }
+
+  it('lets someone join through a link, verified by a member who holds the secret', async () => {
+    await admin.req('PUT', '/api/admin/settings', { signupMode: 'invite' });
+    const room: Conversation = (
+      await bob.req('POST', '/api/conversations/room', {
+        name: 'Link Room',
+        epoch: { id: randomId(), wraps: [{ userId: bob.id, keyVersion: 1, wrapped: toB64(new Uint8Array(80)) }] },
+      })
+    ).body;
+    const ep = await bob.rotate(room.id);
+    expect((await bob.send(room.id, ep, 'welcome to link room')).status).toBe(200);
+    const linkId = randomId();
+    const secret = newLinkSecret();
+    expect((await bob.req('POST', `/api/conversations/${room.id}/links`, { id: linkId, expiresDays: 7 })).status).toBe(200);
+
+    expect((await new Client('x').req('GET', `/api/room-links/${linkId}`)).body).toEqual({ valid: true, name: 'Link Room' });
+    expect((await linkClient.signup({})).body.error).toBe('invite_required');
+    expect((await linkClient.signup({ roomLink: linkId })).status).toBe(200);
+
+    const proof = roomLinkProof(secret, linkId, linkClient.id, toB64(linkClient.identity.boxPk), toB64(linkClient.identity.signPk));
+    const j = await linkClient.req('POST', `/api/room-links/${linkId}/join`, { proof });
+    expect(j.body).toMatchObject({ convId: room.id, status: 'pending' });
+    expect((await linkClient.req('GET', '/api/my-joins')).body).toEqual([{ convId: room.id, name: 'Link Room', kind: 'link' }]);
+
+    const reqs: JoinRequest[] = (await bob.req('GET', '/api/join-requests')).body;
+    const r = reqs.find((x) => x.userId === linkClient.id)!;
+    const u = (await bob.users()).find((x) => x.id === linkClient.id)!;
+    expect(verifyRoomLinkProof(r.proof!, secret, r.linkId!, u.id, u.boxPk, u.signPk)).toBe(true);
+    expect(verifyRoomLinkProof(r.proof!, newLinkSecret(), r.linkId!, u.id, u.boxPk, u.signPk)).toBe(false);
+    expect(verifyRoomLinkProof(r.proof!, secret, r.linkId!, bob.id, u.boxPk, u.signPk)).toBe(false);
+
+    expect((await carol.req('POST', `/api/conversations/${room.id}/admit`, { userId: linkClient.id, wraps: [] })).status).toBe(404);
+    const admit = await bob.req('POST', `/api/conversations/${room.id}/admit`, { userId: linkClient.id, wraps: await wrapsFor(bob, room.id, linkClient) });
+    expect(admit.status).toBe(200);
+    expect(await linkClient.readAll(room.id)).toEqual(['welcome to link room']);
+
+    await bob.req('DELETE', `/api/conversations/${room.id}/links/${linkId}`);
+    expect((await new Client('x').req('GET', `/api/room-links/${linkId}`)).body.valid).toBe(false);
+  });
+
+  it('queues new sign-ups for auto-join rooms until a member admits them', async () => {
+    const rooms = (await admin.req('GET', '/api/admin/rooms')).body as { id: string; name: string }[];
+    const lounge = rooms.find((r) => r.name === 'Link Room')!;
+    expect((await bob.req('PATCH', `/api/admin/rooms/${lounge.id}`, { autoJoin: true })).status).toBe(403);
+    expect((await admin.req('PATCH', `/api/admin/rooms/${lounge.id}`, { autoJoin: true })).status).toBe(200);
+    const inv = (await admin.req('POST', '/api/admin/invites', {})).body.code;
+    expect((await eve.signup({ invite: inv })).status).toBe(200);
+    const reqs: JoinRequest[] = (await linkClient.req('GET', '/api/join-requests')).body;
+    expect(reqs.find((r) => r.userId === eve.id)).toMatchObject({ kind: 'auto', convId: lounge.id });
+    await linkClient.req('POST', `/api/conversations/${lounge.id}/admit`, { userId: eve.id, wraps: await wrapsFor(linkClient, lounge.id, eve) });
+    expect(await eve.readAll(lounge.id)).toEqual(['welcome to link room']);
+    expect((await eve.req('GET', '/api/my-joins')).body).toEqual([]);
+  });
+});
+
 describe('files, admin and storage', () => {
   it('stores encrypted file blocks for members only', async () => {
     const im: Conversation = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;
@@ -379,7 +454,7 @@ describe('files, admin and storage', () => {
   it('reports admin stats only to admins', async () => {
     expect((await alice.req('GET', '/api/admin/stats')).status).toBe(403);
     const s = await admin.req('GET', '/api/admin/stats');
-    expect(s.body.users).toBe(4);
+    expect(s.body.users).toBe(6);
     expect(s.body.messages).toBeGreaterThan(5);
   });
 });

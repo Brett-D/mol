@@ -2,7 +2,6 @@
   "name": "mol",
   "private": true,
   "description": "MOL Instant Messenger (Max On Line): an end-to-end encrypted, Windows XP-style instant messenger for friends.",
-  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -31,4 +30,3 @@
     "esbuild@0.28.2": true
   }
 }
-

@@ -25,6 +25,8 @@ export const SignupBody = z.object({
   invite: z.string().max(64).optional(),
   signupToken: z.string().max(64).optional(),
   adminCode: z.string().max(128).optional(),
+  /** A room share link id also works as a sign-up invite while it's valid. */
+  roomLink: z.string().max(64).optional(),
   device: z.string().max(80).default('Browser'),
   remember: z.boolean().default(false),
 });
@@ -93,6 +95,16 @@ export const MessageBody = z.object({
   ct: b64(96 * 1024),
   sig: b64(128),
 });
+
+export const LinkCreateBody = z.object({ id, expiresDays: z.number().int().min(1).max(30).default(7) });
+export const JoinBody = z.object({ proof: b64(128) });
+export const AdmitBody = z.object({
+  userId: id,
+  wraps: z
+    .array(z.object({ epochId: id, keyVersion: z.number().int().min(1), wrapped: b64(512) }))
+    .max(5000),
+});
+export const AdminRoomPatch = z.object({ autoJoin: z.boolean() });
 
 export const ReadBody = z.object({ seq: z.number().int().min(0) });
 export const WarnBody = z.object({ userId: id, anonymous: z.boolean().default(false) });
@@ -201,6 +213,22 @@ export interface RoomInvite {
   createdAt: number;
 }
 
+export interface JoinRequest {
+  convId: string;
+  userId: string;
+  kind: 'link' | 'auto';
+  linkId: string | null;
+  proof: string | null;
+  createdAt: number;
+}
+
+export interface RoomLink {
+  id: string;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
 export interface UploadTarget {
   kind: 'local' | 'blob';
   /** Base URL. For blob: SAS URL of the blob; for local: /api/files/:id/blocks */
@@ -217,6 +245,7 @@ export type ServerWsMsg =
   | { t: 'conv'; conv: Conversation }
   | { t: 'conv-gone'; convId: string }
   | { t: 'invite'; invite: RoomInvite }
+  | { t: 'join-request'; convId: string }
   | { t: 'warned'; level: number; by: string | null }
   | { t: 'kicked'; until: number }
   | { t: 'error'; code: string };

@@ -1,0 +1,172 @@
+import { computed, signal } from '@preact/signals';
+
+export type WinKind =
+  | 'signon'
+  | 'signup'
+  | 'recover'
+  | 'reset'
+  | 'recovery-code'
+  | 'buddylist'
+  | 'im'
+  | 'room'
+  | 'info'
+  | 'away'
+  | 'prefs'
+  | 'admin'
+  | 'addbuddy'
+  | 'newroom'
+  | 'invite'
+  | 'invite-in'
+  | 'alert'
+  | 'readme'
+  | 'computer'
+  | 'recycle'
+  | 'profile'
+  | 'password'
+  | 'chats'
+  | 'about'
+  | 'roomlink';
+
+export interface Win {
+  id: string;
+  kind: WinKind;
+  key: string;
+  props: Record<string, any>;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  min: boolean;
+  max: boolean;
+  flash: boolean;
+}
+
+const SIZES: Partial<Record<WinKind, [number, number]>> = {
+  signon: [300, 470],
+  signup: [360, 470],
+  recover: [360, 400],
+  reset: [360, 420],
+  'recovery-code': [420, 330],
+  buddylist: [250, 520],
+  im: [540, 440],
+  room: [620, 460],
+  info: [380, 420],
+  away: [420, 420],
+  prefs: [460, 480],
+  admin: [640, 520],
+  addbuddy: [340, 380],
+  newroom: [340, 300],
+  invite: [360, 380],
+  'invite-in': [340, 220],
+  alert: [320, 160],
+  readme: [520, 440],
+  computer: [460, 340],
+  recycle: [380, 260],
+  profile: [440, 460],
+  password: [340, 300],
+  chats: [320, 420],
+  about: [320, 330],
+  roomlink: [420, 400],
+};
+
+export const wins = signal<Win[]>([]);
+let seq = 0;
+let zTop = 10;
+
+export const activeWin = computed(() => {
+  const visible = wins.value.filter((w) => !w.min);
+  return visible.length ? visible.reduce((a, b) => (a.z > b.z ? a : b)) : null;
+});
+
+function place(kind: WinKind, w: number, h: number): { x: number; y: number } {
+  const vw = typeof window === 'undefined' ? 1024 : window.innerWidth;
+  const vh = typeof window === 'undefined' ? 768 : window.innerHeight - 30;
+  if (kind === 'buddylist') return { x: Math.max(8, vw - w - 24), y: 16 };
+  if (kind === 'signon') return { x: Math.max(8, vw - w - 40), y: Math.max(8, (vh - h) / 2 - 40) };
+  const n = wins.value.length % 8;
+  return {
+    x: Math.max(8, Math.min(vw - w - 8, (vw - w) / 2 - 120 + n * 26)),
+    y: Math.max(8, Math.min(vh - h - 8, (vh - h) / 2 - 60 + n * 26)),
+  };
+}
+
+export function openWin(
+  kind: WinKind,
+  props: Record<string, any> = {},
+  opts: { key?: string; focus?: boolean; flash?: boolean } = {},
+): Win {
+  const key = opts.key ?? kind;
+  const existing = wins.value.find((w) => w.key === key);
+  if (existing) {
+    if (opts.focus !== false) focusWin(existing.id);
+    else if (opts.flash) flashWin(existing.id, true);
+    if (Object.keys(props).length) updateWin(existing.id, { props: { ...existing.props, ...props } });
+    return wins.value.find((w) => w.id === existing.id)!;
+  }
+  const [w, h] = SIZES[kind] ?? [400, 320];
+  const vw = typeof window === 'undefined' ? 1024 : window.innerWidth;
+  const vh = typeof window === 'undefined' ? 768 : window.innerHeight - 30;
+  const ww = Math.min(w, vw - 16);
+  const hh = Math.min(h, vh - 16);
+  const focus = opts.focus !== false;
+  const win: Win = {
+    id: `w${++seq}`,
+    kind,
+    key,
+    props,
+    ...place(kind, ww, hh),
+    w: ww,
+    h: hh,
+    z: focus ? ++zTop : zTop - 1,
+    min: false,
+    max: false,
+    flash: !!opts.flash,
+  };
+  wins.value = [...wins.value, win];
+  return win;
+}
+
+export function updateWin(id: string, patch: Partial<Win>): void {
+  wins.value = wins.value.map((w) => (w.id === id ? { ...w, ...patch } : w));
+}
+
+export function focusWin(id: string): void {
+  const w = wins.value.find((x) => x.id === id);
+  if (!w) return;
+  if (w.z === zTop && !w.min && !w.flash) return;
+  updateWin(id, { z: ++zTop, min: false, flash: false });
+}
+
+export function closeWin(id: string): void {
+  wins.value = wins.value.filter((w) => w.id !== id);
+}
+
+export function closeKind(kind: WinKind): void {
+  wins.value = wins.value.filter((w) => w.kind !== kind);
+}
+
+export function closeKey(key: string): void {
+  wins.value = wins.value.filter((w) => w.key !== key);
+}
+
+export function minimizeWin(id: string): void {
+  updateWin(id, { min: true });
+}
+
+export function toggleMax(id: string): void {
+  const w = wins.value.find((x) => x.id === id);
+  if (w) updateWin(id, { max: !w.max, z: ++zTop });
+}
+
+export function flashWin(id: string, on: boolean): void {
+  updateWin(id, { flash: on });
+}
+
+export function findWin(key: string): Win | undefined {
+  return wins.value.find((w) => w.key === key);
+}
+
+export function closeAll(): void {
+  wins.value = [];
+}

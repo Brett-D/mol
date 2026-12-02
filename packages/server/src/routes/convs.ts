@@ -1,22 +1,27 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  AdmitBody,
   EpochBody,
   FileCommitBody,
   FileCreateBody,
   ImBody,
   InviteBody,
+  JoinBody,
+  LinkCreateBody,
   MessageBody,
   ReadBody,
   RoomBody,
   type Conversation,
   type ConvState,
   type EpochKeyRow,
+  type JoinRequest,
+  type RoomLink,
   type WireMessage,
 } from '@mol/shared/protocol';
 import { FILE_CHUNK_BYTES, MAX_FILE_BYTES, MAX_MESSAGE_CT_BYTES } from '@mol/shared/names';
 import { tx } from '../db.ts';
 import { type Ctx, getUser, requireUser } from '../session.ts';
-import { fail, newId } from '../util.ts';
+import { fail, newId, RateLimiter } from '../util.ts';
 import { warningOf } from '../warn.ts';
 
 interface ConvRow {
@@ -384,6 +389,127 @@ export function convRoutes(app: FastifyInstance, ctx: Ctx): void {
     return { ok: true };
   });
 
+  // ---- Room share links and join requests ----
+  // The server only records who wants in. A member's client checks the link proof (or, for
+  // auto-join rooms, that the person is a real new member) and hands over the room keys itself.
+
+  const notifyJoin = (convId: string) => {
+    for (const uid of memberIds(convId)) hub.send(uid, { t: 'join-request', convId });
+  };
+
+  app.post('/api/conversations/:id/links', async (req) => {
+    const a = requireUser(ctx, req);
+    const c = requireMember((req.params as { id: string }).id, a.user.id);
+    if (c.type !== 'room') fail(400, 'not_a_room');
+    const b = LinkCreateBody.parse(req.body);
+    const now = Date.now();
+    const expiresAt = now + b.expiresDays * 24 * 60 * 60 * 1000;
+    db.prepare('INSERT INTO room_links (id, conv_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').run(
+      b.id,
+      c.id,
+      a.user.id,
+      now,
+      expiresAt,
+    );
+    return { id: b.id, createdBy: a.user.id, createdAt: now, expiresAt } satisfies RoomLink;
+  });
+
+  app.get('/api/conversations/:id/links', async (req): Promise<RoomLink[]> => {
+    const a = requireUser(ctx, req);
+    const c = requireMember((req.params as { id: string }).id, a.user.id);
+    return db
+      .prepare(
+        `SELECT id, created_by AS createdBy, created_at AS createdAt, expires_at AS expiresAt FROM room_links
+         WHERE conv_id = ? AND revoked = 0 AND expires_at > ? ORDER BY created_at DESC`,
+      )
+      .all(c.id, Date.now()) as unknown as RoomLink[];
+  });
+
+  app.delete('/api/conversations/:id/links/:linkId', async (req) => {
+    const a = requireUser(ctx, req);
+    const { id, linkId } = req.params as { id: string; linkId: string };
+    const c = requireMember(id, a.user.id);
+    db.prepare('UPDATE room_links SET revoked = 1 WHERE id = ? AND conv_id = ?').run(linkId, c.id);
+    db.prepare("DELETE FROM join_requests WHERE conv_id = ? AND kind = 'link' AND link_id = ?").run(c.id, linkId);
+    return { ok: true };
+  });
+
+  const linkPeek = new RateLimiter(60, 60 * 1000);
+  app.get('/api/room-links/:linkId', async (req) => {
+    if (!linkPeek.allow(req.ip)) fail(429, 'slow_down');
+    const link = validLink(ctx, (req.params as { linkId: string }).linkId);
+    return link ? { valid: true, name: link.name } : { valid: false, name: null };
+  });
+
+  app.post('/api/room-links/:linkId/join', async (req) => {
+    const a = requireUser(ctx, req);
+    const b = JoinBody.parse(req.body);
+    const link = validLink(ctx, (req.params as { linkId: string }).linkId);
+    if (!link) return fail(404, 'link_expired');
+    if (isMember(link.convId, a.user.id)) return { convId: link.convId, name: link.name, status: 'member' };
+    db.prepare(
+      `INSERT INTO join_requests (conv_id, user_id, kind, link_id, proof, created_at) VALUES (?, ?, 'link', ?, ?, ?)
+       ON CONFLICT(conv_id, user_id) DO UPDATE SET kind = 'link', link_id = excluded.link_id, proof = excluded.proof`,
+    ).run(link.convId, a.user.id, link.id, b.proof, Date.now());
+    notifyJoin(link.convId);
+    return { convId: link.convId, name: link.name, status: 'pending' };
+  });
+
+  app.get('/api/join-requests', async (req): Promise<JoinRequest[]> => {
+    const a = requireUser(ctx, req);
+    return db
+      .prepare(
+        `SELECT j.conv_id AS convId, j.user_id AS userId, j.kind, j.link_id AS linkId, j.proof, j.created_at AS createdAt
+         FROM join_requests j JOIN members m ON m.conv_id = j.conv_id AND m.user_id = ?`,
+      )
+      .all(a.user.id) as unknown as JoinRequest[];
+  });
+
+  app.get('/api/my-joins', async (req) => {
+    const a = requireUser(ctx, req);
+    return db
+      .prepare(
+        `SELECT j.conv_id AS convId, c.name AS name, j.kind FROM join_requests j
+         JOIN conversations c ON c.id = j.conv_id WHERE j.user_id = ?`,
+      )
+      .all(a.user.id);
+  });
+
+  app.post('/api/conversations/:id/admit', async (req) => {
+    const a = requireUser(ctx, req);
+    const c = requireMember((req.params as { id: string }).id, a.user.id);
+    const b = AdmitBody.parse(req.body);
+    const target = getUser(db, b.userId);
+    if (!target || target.disabled) return fail(404, 'no_such_user');
+    if (!db.prepare('SELECT 1 FROM join_requests WHERE conv_id = ? AND user_id = ?').get(c.id, target.id)) {
+      return fail(404, 'no_request');
+    }
+    const epochIds = new Set(
+      (db.prepare('SELECT id FROM epochs WHERE conv_id = ?').all(c.id) as { id: string }[]).map((r) => r.id),
+    );
+    for (const w of b.wraps) {
+      if (!epochIds.has(w.epochId)) fail(400, 'bad_epoch');
+      if (w.keyVersion !== target.key_version) fail(409, 'recipients_changed');
+    }
+    tx(db, () => {
+      const ins = db.prepare('INSERT OR REPLACE INTO epoch_keys (epoch_id, user_id, key_version, wrapped) VALUES (?, ?, ?, ?)');
+      for (const w of b.wraps) ins.run(w.epochId, target.id, w.keyVersion, w.wrapped);
+      db.prepare('INSERT OR IGNORE INTO members (conv_id, user_id, joined_at) VALUES (?, ?, ?)').run(c.id, target.id, Date.now());
+      db.prepare('DELETE FROM join_requests WHERE conv_id = ? AND user_id = ?').run(c.id, target.id);
+      db.prepare('DELETE FROM room_invites WHERE conv_id = ? AND user_id = ?').run(c.id, target.id);
+    });
+    pushConvToAll(c.id);
+    return { ok: true };
+  });
+
+  app.delete('/api/conversations/:id/join-requests/:userId', async (req) => {
+    const a = requireUser(ctx, req);
+    const { id, userId } = req.params as { id: string; userId: string };
+    const c = requireMember(id, a.user.id);
+    db.prepare('DELETE FROM join_requests WHERE conv_id = ? AND user_id = ?').run(c.id, userId);
+    return { ok: true };
+  });
+
   // ---- Encrypted files ----
 
   interface FileRow {
@@ -459,4 +585,29 @@ export async function deleteConversation(ctx: Ctx, convId: string): Promise<void
   const files = ctx.db.prepare('SELECT id FROM files WHERE conv_id = ?').all(convId) as { id: string }[];
   ctx.db.prepare('DELETE FROM conversations WHERE id = ?').run(convId);
   for (const f of files) await ctx.store.delete(f.id).catch(() => undefined);
+}
+
+export function validLink(ctx: Ctx, linkId: string | undefined): { id: string; convId: string; name: string } | null {
+  if (!linkId) return null;
+  const row = ctx.db
+    .prepare(
+      `SELECT l.id, l.conv_id AS convId, c.name FROM room_links l JOIN conversations c ON c.id = l.conv_id
+       WHERE l.id = ? AND l.revoked = 0 AND l.expires_at > ?`,
+    )
+    .get(linkId, Date.now()) as { id: string; convId: string; name: string } | undefined;
+  return row ?? null;
+}
+
+/** Queues "please let me in" requests for every auto-join room; online members' clients admit them. */
+export function queueAutoJoins(ctx: Ctx, userIds: string[], convIds?: string[]): void {
+  const rooms = convIds ?? (ctx.db.prepare('SELECT id FROM conversations WHERE auto_join = 1').all() as { id: string }[]).map((r) => r.id);
+  const ins = ctx.db.prepare(
+    `INSERT OR IGNORE INTO join_requests (conv_id, user_id, kind, created_at)
+     SELECT ?, ?, 'auto', ? WHERE NOT EXISTS (SELECT 1 FROM members WHERE conv_id = ? AND user_id = ?)`,
+  );
+  for (const convId of rooms) {
+    for (const userId of userIds) ins.run(convId, userId, Date.now(), convId, userId);
+    const members = ctx.db.prepare('SELECT user_id FROM members WHERE conv_id = ?').all(convId) as { user_id: string }[];
+    for (const m of members) ctx.hub.send(m.user_id, { t: 'join-request', convId });
+  }
 }

@@ -97,7 +97,11 @@ export function wrapIdentity(id: Identity, wrapKey: Uint8Array): string {
 }
 
 export function unwrapIdentity(wrapped: string, wrapKey: Uint8Array): Identity {
-  const raw = aeadOpen(wrapped, wrapKey, 'MOLID1');
+  return identityFromRaw(aeadOpen(wrapped, wrapKey, 'MOLID1'));
+}
+
+/** Rebuilds an identity from its 96 secret bytes (box secret key, then sign secret key). */
+export function identityFromRaw(raw: Uint8Array): Identity {
   const boxSk = raw.slice(0, 32);
   const signSk = raw.slice(32, 96);
   return { boxSk, signSk, boxPk: s().crypto_scalarmult_base(boxSk), signPk: signSk.slice(32) };
@@ -281,6 +285,42 @@ export function fileDecryptor(key: Uint8Array, header: Uint8Array) {
       return { data: r.message, last: r.tag === s().crypto_secretstream_xchacha20poly1305_TAG_FINAL };
     },
   };
+}
+
+// ---- Room share links ----
+
+/** A fresh link secret. It travels only in the URL #fragment, which browsers never send to the server. */
+export function newLinkSecret(): string {
+  return toB64Url(randomBytes(24));
+}
+
+function linkKey(secret: string): Uint8Array {
+  const raw = fromB64(secret.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (secret.length % 4)) % 4));
+  return s().crypto_kdf_derive_from_key(32, 1, 'molroomk', s().crypto_generichash(32, raw, null));
+}
+
+function proofMsg(linkId: string, userId: string, boxPk: string, signPk: string): Uint8Array {
+  return utf8(`MOLJOIN1|${linkId}|${userId}|${boxPk}|${signPk}`);
+}
+
+/** Proves the joiner holds the link secret, bound to their own keys so nobody can reuse it for another account. */
+export function roomLinkProof(secret: string, linkId: string, userId: string, boxPk: string, signPk: string): string {
+  return toB64(s().crypto_auth(proofMsg(linkId, userId, boxPk, signPk), linkKey(secret)));
+}
+
+export function verifyRoomLinkProof(
+  proof: string,
+  secret: string,
+  linkId: string,
+  userId: string,
+  boxPk: string,
+  signPk: string,
+): boolean {
+  try {
+    return s().crypto_auth_verify(fromB64(proof), proofMsg(linkId, userId, boxPk, signPk), linkKey(secret));
+  } catch {
+    return false;
+  }
 }
 
 // ---- Fingerprints ----

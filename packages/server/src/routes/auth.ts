@@ -26,6 +26,7 @@ import {
 } from '../session.ts';
 import { fail, hashSecret, newId, RateLimiter, sha256, verifySecret } from '../util.ts';
 import { publicUser } from './social.ts';
+import { queueAutoJoins, validLink } from './convs.ts';
 
 const DEFAULT_KDF = { alg: 'argon2id13', ops: 3, mem: 64 * 1024 * 1024 };
 
@@ -69,11 +70,12 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
   const { db } = ctx;
 
   app.get('/api/auth/signup-info', async (req) => {
-    const q = req.query as { invite?: string; token?: string };
+    const q = req.query as { invite?: string; token?: string; room?: string };
     const mode = signupMode(ctx);
     const tokenOk = (mode === 'open' || mode === 'both') && !!q.token && q.token === getSetting(db, 'signup_token');
     const inviteOk = (mode === 'invite' || mode === 'both') && inviteValid(ctx, q.invite);
-    return { mode, allowed: tokenOk || inviteOk, adminSetup: !hasAdmin(ctx) };
+    const room = mode !== 'closed' ? validLink(ctx, q.room) : null;
+    return { mode, allowed: tokenOk || inviteOk || !!room, adminSetup: !hasAdmin(ctx), roomName: room?.name ?? null };
   });
 
   app.post('/api/auth/signup', async (req, reply) => {
@@ -91,8 +93,10 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
       const tokenOk =
         (mode === 'open' || mode === 'both') && !!b.signupToken && b.signupToken === getSetting(db, 'signup_token');
       const inviteOk = (mode === 'invite' || mode === 'both') && inviteValid(ctx, b.invite);
-      if (!tokenOk && !inviteOk) fail(403, mode === 'closed' ? 'signup_closed' : 'invite_required');
-      if (!tokenOk) invite = b.invite!;
+      // A friend's room link works as an invite too (unless sign-ups are closed).
+      const roomOk = mode !== 'closed' && !!validLink(ctx, b.roomLink);
+      if (!tokenOk && !inviteOk && !roomOk) fail(403, mode === 'closed' ? 'signup_closed' : 'invite_required');
+      if (!tokenOk && !roomOk) invite = b.invite!;
     }
     const id = newId();
     tx(db, () => {
@@ -126,6 +130,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
     startSession(ctx, reply, id, b.device, b.remember);
     const user = getUser(db, id)!;
     ctx.hub.broadcast({ t: 'user', user: publicUser(ctx, user, null) });
+    queueAutoJoins(ctx, [id]);
     return { me: toMe(db, user) };
   });
 

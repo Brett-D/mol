@@ -831,6 +831,8 @@ def make_wallpaper_and_icons():
         if f.suffix in (".png", ".ico"):
             shutil.copy(f, dst / f.name)
     shutil.copy(icons_src / "mol.ico", PUB / "favicon.ico")
+    for name in ("mol-logo-256.png", "mol-logo-512.png"):
+        shutil.copy(ROOT / "assets" / "logo" / name, dst / name)
 
 
 if __name__ == "__main__":

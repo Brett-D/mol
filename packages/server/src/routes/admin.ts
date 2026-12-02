@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { AdminInviteBody, AdminPurgeBody, AdminSettingsBody, AdminUserPatch } from '@mol/shared/protocol';
+import { AdminInviteBody, AdminPurgeBody, AdminRoomPatch, AdminSettingsBody, AdminUserPatch } from '@mol/shared/protocol';
 import { getSetting, setSetting, tx } from '../db.ts';
 import { type Ctx, getUser, requireAdmin } from '../session.ts';
 import { fail, newToken, sha256 } from '../util.ts';
 import { signupMode } from './auth.ts';
-import { deleteConversation } from './convs.ts';
+import { deleteConversation, queueAutoJoins } from './convs.ts';
 import { publicUser } from './social.ts';
 
 export function adminRoutes(app: FastifyInstance, ctx: Ctx): void {
@@ -112,6 +112,37 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx): void {
     requireAdmin(ctx, req);
     setSetting(db, 'signup_token', newToken(12));
     return { signupLink: `${cfg.publicUrl}/?join=${getSetting(db, 'signup_token')}` };
+  });
+
+  app.get('/api/admin/rooms', async (req) => {
+    requireAdmin(ctx, req);
+    return db
+      .prepare(
+        `SELECT c.id, c.name, c.created_at AS createdAt, c.auto_join AS autoJoin,
+          (SELECT COUNT(*) FROM members m WHERE m.conv_id = c.id) AS members
+         FROM conversations c WHERE c.type = 'room' ORDER BY c.created_at`,
+      )
+      .all()
+      .map((r) => ({ ...r, autoJoin: !!r.autoJoin }));
+  });
+
+  app.patch('/api/admin/rooms/:id', async (req) => {
+    requireAdmin(ctx, req);
+    const b = AdminRoomPatch.parse(req.body);
+    const r = db
+      .prepare(`UPDATE conversations SET auto_join = ? WHERE id = ? AND type = 'room'`)
+      .run(b.autoJoin ? 1 : 0, (req.params as { id: string }).id);
+    if (r.changes !== 1) fail(404, 'no_such_room');
+    return { ok: true };
+  });
+
+  app.post('/api/admin/rooms/:id/add-everyone', async (req) => {
+    requireAdmin(ctx, req);
+    const convId = (req.params as { id: string }).id;
+    if (!db.prepare(`SELECT 1 FROM conversations WHERE id = ? AND type = 'room'`).get(convId)) fail(404, 'no_such_room');
+    const ids = (db.prepare('SELECT id FROM users WHERE disabled = 0').all() as { id: string }[]).map((r) => r.id);
+    queueAutoJoins(ctx, ids, [convId]);
+    return { ok: true };
   });
 
   app.get('/api/admin/stats', async (req) => {

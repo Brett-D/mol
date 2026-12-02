@@ -57,7 +57,8 @@ CREATE TABLE IF NOT EXISTS conversations (
   name TEXT,
   im_key TEXT UNIQUE,
   created_by TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  auto_join INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS members (
   conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -127,6 +128,24 @@ CREATE TABLE IF NOT EXISTS push_subs (
   p256dh TEXT NOT NULL,
   auth TEXT NOT NULL,
   created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS room_links (
+  id TEXT PRIMARY KEY,
+  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0
+);
+-- People waiting to be let into a room. A member's client verifies and admits them (the server can't, it has no keys).
+CREATE TABLE IF NOT EXISTS join_requests (
+  conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  link_id TEXT,
+  proof TEXT,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (conv_id, user_id)
 );
 `;
 

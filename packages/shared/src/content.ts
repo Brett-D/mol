@@ -16,6 +16,12 @@ export const FileRefSchema = z.object({
 export const ContentSchema = z.discriminatedUnion('type', [
   z.object({ v: z.literal(1), type: z.literal('text'), rich: RichSchema, auto: z.boolean().optional() }),
   z.object({ v: z.literal(1), type: z.literal('file'), file: FileRefSchema, rich: RichSchema.optional() }),
+  /** Shares a room link's secret with the other members so any of them can let people in. */
+  z.object({
+    v: z.literal(1),
+    type: z.literal('link'),
+    link: z.object({ id: z.string().max(64), secret: z.string().max(64), expiresAt: z.number().int() }),
+  }),
 ]);
 
 export type FileRef = z.infer<typeof FileRefSchema>;

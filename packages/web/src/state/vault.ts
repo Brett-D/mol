@@ -1,0 +1,132 @@
+import { openVault, sealVault, vaultKey } from '@mol/shared/crypto';
+import type { PublicUser } from '@mol/shared/protocol';
+import { ApiError, get, put } from '../lib/api.ts';
+import { defaultVault, getIdentity, keyChanged, me, type Vault, vault } from './store.ts';
+
+let version = 0;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let pending: ((v: Vault) => Vault)[] = [];
+
+function migrate(v: Partial<Vault>): Vault {
+  const d = defaultVault();
+  return {
+    ...d,
+    ...v,
+    prefs: { ...d.prefs, ...(v.prefs ?? {}), sounds: { ...d.prefs.sounds, ...(v.prefs?.sounds ?? {}) } },
+  } as Vault;
+}
+
+export async function loadVault(): Promise<boolean> {
+  const r = await get<{ vault: string | null; version: number }>('/api/vault');
+  version = r.version;
+  if (!r.vault) {
+    vault.value = defaultVault();
+    return false;
+  }
+  try {
+    vault.value = migrate(openVault<Vault>(r.vault, vaultKey(getIdentity())));
+  } catch {
+    vault.value = defaultVault();
+  }
+  return true;
+}
+
+/** Applies a change locally right away and saves the encrypted vault shortly after. */
+export function updateVault(fn: (v: Vault) => Vault): void {
+  vault.value = fn(structuredClone(vault.value));
+  pending.push(fn);
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void flushVault(), 600);
+}
+
+export async function flushVault(): Promise<void> {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (!me.value) return;
+  const fns = pending;
+  pending = [];
+  if (!fns.length) return;
+  const key = vaultKey(getIdentity());
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await put<{ version: number }>('/api/vault', { vault: sealVault(vault.value, key), version });
+      version = r.version;
+      return;
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'vault_conflict') throw e;
+      // Another device saved first: reload theirs and replay our changes on top.
+      await loadVault();
+      let v = vault.value;
+      for (const fn of fns) v = fn(structuredClone(v));
+      vault.value = v;
+    }
+  }
+}
+
+export function resetVaultState(): void {
+  version = 0;
+  pending = [];
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+}
+
+const keyOf = (u: PublicUser) => `${u.signPk}:${u.boxPk}`;
+
+/**
+ * Trust on first use: remember each buddy's keys the first time we see them and flag any change,
+ * and auto-add new members to the Buddies group if the user wants that.
+ */
+export function reconcileUsers(list: PublicUser[], firstRun: boolean): void {
+  const myId = me.value?.id;
+  const v = vault.value;
+  const changed = new Set<string>();
+  let dirty = false;
+  const pins = { ...v.pins };
+  const known = new Set(v.known);
+  const newcomers: string[] = [];
+  for (const u of list) {
+    if (u.id === myId) continue;
+    const k = keyOf(u);
+    if (!pins[u.id]) {
+      pins[u.id] = k;
+      dirty = true;
+    } else if (pins[u.id] !== k) {
+      changed.add(u.id);
+    }
+    if (!known.has(u.id)) {
+      known.add(u.id);
+      newcomers.push(u.id);
+      dirty = true;
+    }
+  }
+  keyChanged.value = changed;
+  if (!dirty) return;
+  updateVault((x) => {
+    x.pins = { ...x.pins, ...Object.fromEntries(Object.entries(pins).filter(([id]) => !x.pins[id])) };
+    x.known = [...new Set([...x.known, ...known])];
+    if ((firstRun || x.prefs.autoAddNew) && newcomers.length) {
+      const inAny = new Set(x.groups.flatMap((g) => g.ids));
+      const g = x.groups[0] ?? { name: 'Buddies', ids: [] };
+      if (!x.groups.length) x.groups.push(g);
+      g.ids.push(...newcomers.filter((id) => !inAny.has(id)));
+    }
+    return x;
+  });
+}
+
+export function acceptNewKey(u: PublicUser): void {
+  updateVault((x) => {
+    x.pins[u.id] = keyOf(u);
+    return x;
+  });
+  const s = new Set(keyChanged.value);
+  s.delete(u.id);
+  keyChanged.value = s;
+}
+
+export function pinnedSignPk(userId: string): string | null {
+  const p = vault.value.pins[userId];
+  return p ? p.split(':')[0] : null;
+}
