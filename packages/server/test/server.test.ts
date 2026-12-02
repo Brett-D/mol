@@ -925,9 +925,12 @@ describe('GIF search (GIPHY proxy)', () => {
             {
               id: 'abc',
               title: 'Cat GIF',
+              // Shaped like GIPHY's messaging bundle: no "downsized"; the original is small enough to send.
               images: {
-                downsized: { url: 'https://media2.giphy.com/media/abc/giphy.gif', width: '320', height: '240' },
-                fixed_width_small: { url: 'https://media2.giphy.com/media/abc/100w.gif', width: '100', height: '75' },
+                original: { url: 'https://media2.giphy.com/media/abc/giphy.gif', width: '320', height: '240', size: '900000' },
+                fixed_width: { url: 'https://media2.giphy.com/media/abc/200w.gif', width: '200', height: '150', size: '1200000' },
+                fixed_width_small: { url: 'https://media2.giphy.com/media/abc/100w.gif', width: '100', height: '75', size: '200000' },
+                fixed_height_small: { url: 'https://media2.giphy.com/media/abc/100.gif', width: '133', height: '100', size: '70000' },
               },
             },
           ],
@@ -945,6 +948,7 @@ describe('GIF search (GIPHY proxy)', () => {
       expect(r.status).toBe(200);
       expect(r.body.items[0]).toMatchObject({ id: 'abc', title: 'Cat GIF', w: 320, h: 240 });
       expect(r.body.items[0].full).toBe(`/api/gifs/media?u=${encodeURIComponent('https://media2.giphy.com/media/abc/giphy.gif')}`);
+      expect(r.body.items[0].preview).toBe(`/api/gifs/media?u=${encodeURIComponent('https://media2.giphy.com/media/abc/100.gif')}`);
       expect(r.body.next).toBe(1);
       expect(hits[0].pathname).toBe('/v1/gifs/search');
       expect(hits[0].searchParams.get('q')).toBe('funny cat');

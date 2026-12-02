@@ -51,6 +51,26 @@ export const normalizeGifQuery = (q: string) => q.normalize('NFKC').toLowerCase(
 
 const proxied = (url: string | undefined) => (url ? `/api/gifs/media?u=${encodeURIComponent(url)}` : '');
 
+type Rendition = { url?: string; width?: string; height?: string; size?: string };
+/** Biggest file we pick to send (GIPHY's "downsized" aims for 2 MB). */
+const SEND_MAX_BYTES = 3 * 1024 * 1024;
+
+/**
+ * Picks renditions from what GIPHY returned (the messaging bundle has no "downsized"): the sent GIF is
+ * the first of downsized / original / fixed_width under the size cap (else the smallest), and the grid
+ * preview is the smallest small one.
+ */
+export function pickRenditions(images: Record<string, Rendition>): { full: Rendition; preview: Rendition } | null {
+  const ok = (r?: Rendition): r is Rendition => !!r?.url;
+  const size = (r: Rendition) => Number(r.size) || Infinity;
+  const sendable = [images.downsized, images.original, images.fixed_width, images.fixed_height].filter(ok);
+  if (!sendable.length) return null;
+  const full = sendable.find((r) => size(r) <= SEND_MAX_BYTES) ?? [...sendable].sort((a, b) => size(a) - size(b))[0];
+  const previews = [images.preview_gif, images.fixed_height_small, images.fixed_width_small, images.fixed_height_downsampled].filter(ok);
+  const preview = previews.length ? [...previews].sort((a, b) => size(a) - size(b))[0] : full;
+  return { full, preview };
+}
+
 export function gifRoutes(app: FastifyInstance, ctx: Ctx): void {
   const cache = new Map<string, { at: number; page: GifPage }>();
   let windowStart = Date.now();
@@ -95,10 +115,9 @@ export function gifRoutes(app: FastifyInstance, ctx: Ctx): void {
     };
     const items: GifItem[] = [];
     for (const g of body.data ?? []) {
-      const im = g.images ?? {};
-      const full = im.downsized ?? im.original;
-      const preview = im.fixed_width_small ?? im.fixed_width ?? full;
-      if (!full?.url || !preview?.url) continue;
+      const picked = pickRenditions(g.images ?? {});
+      if (!picked) continue;
+      const { full, preview } = picked;
       items.push({
         id: String(g.id).slice(0, 64),
         title: String(g.title ?? '').slice(0, 120),
