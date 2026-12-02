@@ -259,19 +259,20 @@ export function PhoneShell() {
                 </div>
               </WinCtx.Provider>
             )}
-            {top && (
-              <div class="ph-screen" key={top.id} style={{ zIndex: 2 }}>
-                {header(top, (REGISTRY[top.kind].phoneTitle ?? REGISTRY[top.kind].title)(top))}
-                <WinCtx.Provider value={top}>
-                  <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} data-win={top.kind}>
+            {/* Games under the top screen (or minimized) stay mounted but hidden, so an incoming chat doesn't end them. */}
+            {[...wins.value.filter((w) => w.kind === 'game' && w !== top), ...(top ? [top] : [])].map((w) => (
+              <div class="ph-screen" key={w.id} style={w === top ? { zIndex: 2 } : { display: 'none' }} aria-hidden={w === top ? undefined : true}>
+                {header(w, (REGISTRY[w.kind].phoneTitle ?? REGISTRY[w.kind].title)(w))}
+                <WinCtx.Provider value={w}>
+                  <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} data-win={w.kind}>
                     {(() => {
-                      const C = REGISTRY[top.kind].component;
+                      const C = REGISTRY[w.kind].component;
                       return <C />;
                     })()}
                   </div>
                 </WinCtx.Provider>
               </div>
-            )}
+            ))}
           </div>
           <nav class="ph-tabs">
             {(
