@@ -3,6 +3,8 @@ import { effect } from '@preact/signals';
 import { cryptoReady } from '@mol/shared/crypto';
 import './styles/xp.css';
 import './styles/phone.css';
+import './styles/themes.css';
+import { initTheme } from './lib/theme.ts';
 import { autoLogin, capturePendingJoin, pendingJoin, resume } from './state/session.ts';
 import { flushVault } from './state/vault.ts';
 import { openWin } from './state/windows.ts';
@@ -53,5 +55,8 @@ async function boot() {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void flushVault().catch(() => undefined));
   window.addEventListener('pagehide', () => void flushVault().catch(() => undefined));
 }
+
+// Before anything renders (the CSP allows no inline scripts, so this is the earliest place).
+initTheme(() => vault.value.prefs);
 
 void boot();

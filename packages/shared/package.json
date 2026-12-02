@@ -10,7 +10,8 @@
     "./crypto": "./src/crypto.ts",
     "./names": "./src/names.ts",
     "./content": "./src/content.ts",
-    "./rate": "./src/rate.ts"
+    "./rate": "./src/rate.ts",
+    "./bomber": "./src/bomber/sim.ts"
   },
   "dependencies": {
     "libsodium-wrappers-sumo": "^0.8.4",

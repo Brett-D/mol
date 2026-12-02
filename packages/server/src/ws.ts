@@ -32,6 +32,10 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
     socket.send(JSON.stringify({ t: 'rate', ...ctx.throttle.state(userId, warningOf(db, userId)) }));
     if (first) hub.broadcastPresence(userId);
 
+    // Live game traffic budget per connection: a 60-message burst, refilling at 30 per second.
+    let relayTokens = 60;
+    let relayAt = Date.now();
+
     let alive = true;
     socket.on('pong', () => (alive = true));
     const beat = setInterval(() => {
@@ -54,6 +58,32 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
         case 'ping':
           socket.send(JSON.stringify({ t: 'pong' }));
           break;
+        case 'pg-join': {
+          const r = ctx.lobbies.join(userId, msg.game, msg.room, msg.mode, socket);
+          if (r !== 'ok') socket.send(JSON.stringify({ t: 'pg-error', game: msg.game, room: msg.room, code: r }));
+          break;
+        }
+        case 'pg-leave':
+          ctx.lobbies.leave(userId, msg.game, msg.room, socket);
+          break;
+        case 'pg-in':
+          ctx.lobbies.input(userId, msg.game, msg.room, msg.input);
+          break;
+        case 'relay': {
+          const now = Date.now();
+          relayTokens = Math.min(60, relayTokens + ((now - relayAt) / 1000) * 30);
+          relayAt = now;
+          if (relayTokens < 1) break;
+          relayTokens -= 1;
+          const members = (
+            db.prepare('SELECT user_id FROM members WHERE conv_id = ?').all(msg.convId) as { user_id: string }[]
+          ).map((r) => r.user_id);
+          if (!members.includes(userId)) break;
+          // Forwarded as-is (it's encrypted and signed by the sender) and never stored.
+          const out = { t: 'relay' as const, convId: msg.convId, senderId: userId, id: msg.id, epochId: msg.epochId, nonce: msg.nonce, ct: msg.ct, sig: msg.sig };
+          for (const m of members) if (m !== userId && !hub.blockedEither(m, userId)) hub.send(m, out);
+          break;
+        }
         case 'visible':
           hub.setVisible(socket, msg.visible);
           break;
@@ -82,6 +112,9 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
       // connection, which gets a grace period so phones going to the background don't "sign off".
       const immediate = code === 1000 || (code >= 4001 && code <= 4003);
       if (hub.remove(userId, socket, immediate)) hub.broadcastPresence(userId);
+      // Games need a live connection: leave the lobby when the last one closes.
+      ctx.lobbies.dropConn(userId, socket);
+      if (!hub.isConnected(userId)) ctx.lobbies.leaveAll(userId);
     });
   });
 }

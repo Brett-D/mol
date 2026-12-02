@@ -7,7 +7,6 @@ import { errorText } from '../../lib/api.ts';
 import { domToRich, runCss } from '../../lib/editor.ts';
 import { downloadToBlob, formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
 import { isImage, prepareImage } from '../../lib/images.ts';
-import { type LibraryItem, libraryUrl, libraryVersion, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
 import {
   addSystemLine,
   convTitle,
@@ -34,6 +33,10 @@ import {
   vault,
 } from '../../state/store.ts';
 import { activeWin, openWin } from '../../state/windows.ts';
+import { runColors } from '../../lib/contrast.ts';
+import { theme } from '../../lib/theme.ts';
+import { GifPicker } from './GifPicker.tsx';
+import { GameLine, GamesButton, gameMenuItems } from '../games/multi.tsx';
 import {
   ActionMenu,
   BuddyIcon,
@@ -47,7 +50,7 @@ import {
   ui,
   useClose,
   useLongPress,
-  useOutsideClose,
+  
   useWin,
   WinCtx,
 } from '../components/common.tsx';
@@ -178,6 +181,7 @@ function FileCard({ file, convId, msgId }: { file: FileRef; convId: string; msgI
 
 function Line({ m, room }: { m: ChatMsg; room: boolean }) {
   if (m.system) return <div class="line sys">{m.system}</div>;
+  if (m.content?.type === 'game') return <GameLine m={m} />;
   if (m.content?.type === 'link') {
     return (
       <div class="line sys">
@@ -360,7 +364,8 @@ export async function sendFilesTo(
   files: FileList | File[],
   asPicture: boolean,
   hooks: { start?: (e: UploadEntry) => void; progress?: (e: UploadEntry, pct: number) => void; done?: (e: UploadEntry) => void } = {},
-): Promise<void> {
+): Promise<number> {
+  let sent = 0;
   for (const f of Array.from(files)) {
     const entry = { name: f.name, pct: 0 };
     hooks.start?.(entry);
@@ -373,74 +378,15 @@ export async function sendFilesTo(
         (d, t) => hooks.progress?.(entry, t ? d / t : 1),
       );
       await sendContent(convId, { v: 1, type: 'file', file: ref });
+      sent++;
     } catch (e) {
       addSystemLine(convId, `Could not send ${f.name}: ${errorText(e)}`);
     } finally {
       hooks.done?.(entry);
     }
   }
+  return sent;
 }
-/** Shared pictures and GIFs that everyone on MOL uploaded. Sending one still goes end-to-end encrypted. */
-function LibraryPicker({ onSend, onClose }: { onSend: (file: File) => void; onClose: () => void }) {
-  const ref = useOutsideClose(true, onClose);
-  const [items, setItems] = useState<LibraryItem[] | null>(null);
-  const [msg, setMsg] = useState('');
-  const up = useRef<HTMLInputElement>(null);
-  const reload = () => void listLibrary('picture').then(setItems).catch((e) => setMsg(errorText(e)));
-  useEffect(reload, [libraryVersion.value]);
-  const send = async (it: LibraryItem) => {
-    const blob = await (await fetch(libraryUrl(it.id), { credentials: 'same-origin' })).blob();
-    const ext = it.mime.split('/')[1].replace('jpeg', 'jpg');
-    onSend(new File([blob], `${it.name}.${ext}`, { type: it.mime }));
-    onClose();
-  };
-  const share = async (f: File) => {
-    setMsg('');
-    try {
-      const clean = await stripPhotoMetadata(f);
-      await shareToLibrary('picture', clean, f.name.replace(/\.[^.]+$/, ''));
-      reload();
-    } catch (e) {
-      setMsg(errorText(e));
-    }
-  };
-  return (
-    <div class="picker library" ref={ref} style={{ bottom: '100%', left: '4px' }}>
-      <b>MOL Library: pictures & GIFs</b>
-      <div class="lib-grid">
-        {items === null && <span class="muted">Loading...</span>}
-        {items?.length === 0 && <span class="muted">Nothing shared yet. Be the first!</span>}
-        {items?.map((it) => (
-          <button key={it.id} title={`${it.name} (from ${userName(it.ownerId)})`} onClick={() => void send(it)}>
-            <img src={libraryUrl(it.id)} alt={it.name} loading="lazy" />
-          </button>
-        ))}
-      </div>
-      <div class="row">
-        <button class="btn" onClick={() => up.current?.click()}>
-          Share a picture...
-        </button>
-        <span class="muted" style={{ fontSize: '11px' }}>
-          Everyone on MOL can see and use it.
-        </span>
-      </div>
-      {msg && <div class="err">{msg}</div>}
-      <input
-        ref={up}
-        type="file"
-        accept="image/gif,image/png,image/jpeg,image/webp"
-        hidden
-        onChange={(e) => {
-          const t = e.target as HTMLInputElement;
-          const f = t.files?.[0];
-          t.value = '';
-          if (f) void share(f);
-        }}
-      />
-    </div>
-  );
-}
-
 const SIZE_STEPS = [2, 3, 5];
 
 function Composer({ convId, disabled, onSent }: { convId: string; disabled?: string; onSent?: () => void }) {
@@ -562,7 +508,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
         <u>U</u>
       </button>
       <span class="sep" />
-      <button class="fbtn" title="Insert link" onClick={addLink} style={{ color: '#0000ee', textDecoration: 'underline', fontWeight: 'bold' }}>
+      <button class="fbtn" title="Insert link" onClick={addLink} style={{ color: 'var(--link, #0000ee)', textDecoration: 'underline', fontWeight: 'bold' }}>
         link
       </button>
       <button class="fbtn" title="Send a picture" onClick={() => pick(picInput.current)}>
@@ -571,8 +517,8 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
       <button class="fbtn" title="Send a file" onClick={() => pick(fileInput.current)}>
         <img src={ui('file')} alt="" />
       </button>
-      <button class="fbtn" title="MOL Library: shared pictures and GIFs" onClick={() => setPicker(picker === 'library' ? null : 'library')}>
-        <img src={ui('expressions')} alt="" />
+      <button class="fbtn gif-btn" title="GIFs, buddy icons and shared pictures" onClick={() => setPicker(picker === 'library' ? null : 'library')}>
+        GIF
       </button>
       <button class="fbtn" title="Insert smiley" onClick={() => setPicker(picker === 'smiley' ? null : 'smiley')}>
         <img src={ui('smiley')} alt="" />
@@ -583,8 +529,18 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
   return (
     <div class="compose" style={{ position: 'relative' }}>
       {showFmt && fmtbar}
-      {picker === 'library' && <LibraryPicker onSend={(f) => void sendFiles([f], true)} onClose={() => setPicker(null)} />}
-      {picker === 'smiley' && <SmileyPicker onPick={insertSmiley} onClose={() => setPicker(null)} style={{ top: '26px', right: '4px' }} />}
+      {picker === 'library' && <GifPicker onSend={(f) => sendFiles([f], true)} onClose={() => setPicker(null)} />}
+      {picker === 'smiley' && (
+        <SmileyPicker
+          onPick={insertSmiley}
+          onEmoji={(e) => {
+            exec('insertText', e);
+            onInput();
+          }}
+          onClose={() => setPicker(null)}
+          style={{ top: '26px', right: '4px' }}
+        />
+      )}
       {picker === 'fg' && (
         <ColorPicker
           onPick={(c) => {
@@ -629,7 +585,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
           aria-multiline="true"
           aria-label="Message"
           data-placeholder={disabled ?? (phone ? 'Message' : '')}
-          style={{ ...runCss(base), alignSelf: 'stretch' }}
+          style={{ ...runCss(base), ...runColors(base, undefined, theme.value), alignSelf: 'stretch' }}
           onInput={onInput}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !phone) {
@@ -675,7 +631,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
             { label: 'Photo or picture', onClick: () => pick(picInput.current) },
             { label: 'File', onClick: () => pick(fileInput.current) },
             { label: 'Smiley', onClick: () => setPicker('smiley') },
-            { label: 'MOL Library (shared pictures & GIFs)', onClick: () => setPicker('library') },
+            { label: 'GIFs, buddy icons & shared pictures', onClick: () => setPicker('library') },
             { label: 'Link', onClick: addLink },
           ]}
         />
@@ -788,7 +744,7 @@ export function IMWindow() {
   const saveTranscript = () => {
     const lines = convMessages(c.id).value.map((m) => {
       const who = m.system ? '' : `${m.senderId === me.value?.id ? me.value?.displayName : userName(m.senderId)}: `;
-      const body = m.system ?? (m.content?.type === 'text' ? m.content.rich.runs.map((r) => r.text ?? `:${r.smiley}:`).join('') : m.content?.type === 'file' ? `[file] ${m.content.file.name}` : '[unreadable]');
+      const body = m.system ?? (m.content?.type === 'text' ? m.content.rich.runs.map((r) => r.text ?? `:${r.smiley}:`).join('') : m.content?.type === 'file' ? `[file] ${m.content.file.name}` : m.content?.type === 'game' ? '[game]' : '[unreadable]');
       return `[${new Date(m.createdAt).toLocaleString()}] ${who}${body}`;
     });
     const a = document.createElement('a');
@@ -805,6 +761,7 @@ export function IMWindow() {
     { label: 'Warn...', onClick: () => setMenu({ x: 200, y: 200, kind: 'warn' }) },
     { label: blocked ? 'Unblock' : 'Block', onClick: () => void toggleBlock() },
     { label: 'Invite to Chat...', onClick: () => openWin('newroom', { inviteId: otherId }) },
+    { label: 'Play a game', items: gameMenuItems(c.id) },
   ];
   const disabledReason = blocked
     ? 'You blocked this buddy.'
@@ -865,6 +822,7 @@ export function IMWindow() {
         </div>
         <div class="spacer" />
         <div class="box">
+          <GamesButton convId={c.id} />
           <button class="tool-btn" title="Change your buddy icon" onClick={() => openWin('profile', { tab: 'icon' })}>
             <img src={ui('expressions')} alt="" />
             Expressions
@@ -921,6 +879,7 @@ export function RoomWindow() {
     { label: 'Invite link...', onClick: () => openWin('roomlink', { convId: c.id }, { key: `roomlink:${c.id}` }) },
     { label: 'My buddy icon (Expressions)...', onClick: () => openWin('profile', { tab: 'icon' }) },
     { label: 'Sounds...', onClick: () => openWin('prefs', { tab: 'sounds' }) },
+    { label: 'Play a game', items: gameMenuItems(c.id) },
     { label: 'Leave chat room', onClick: () => void leave() },
   ];
   setRoomMenu(c.id, (x, y) => setMenu({ x, y }));
@@ -956,6 +915,9 @@ export function RoomWindow() {
         </div>
         {!isPhone() && (
           <div class="im-buttons">
+            <div class="box">
+              <GamesButton convId={c.id} />
+            </div>
             <div class="spacer" />
             <div class="box">
               <SendButton />

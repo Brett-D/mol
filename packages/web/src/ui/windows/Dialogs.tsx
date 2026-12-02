@@ -6,6 +6,7 @@ import { plainToRich, type Rich, richToPlain } from '@mol/shared/rich';
 import { api, del, errorText, get, put } from '../../lib/api.ts';
 import { domToRich } from '../../lib/editor.ts';
 import { hasBuiltIn, playSrc, recordVoice, serverSounds, SOUND_SLOTS, type SoundName, soundSrc } from '../../lib/sounds.ts';
+import { theme, xpScheme } from '../../lib/theme.ts';
 import {
   deleteLibraryItem,
   type LibraryItem,
@@ -263,6 +264,10 @@ export function ProfileWindow() {
                     ed.current?.focus();
                     document.execCommand('insertHTML', false, `<img class="smiley" data-smiley="${id}" src="/smileys/${id}.png">`);
                   }}
+                  onEmoji={(e) => {
+                    ed.current?.focus();
+                    document.execCommand('insertText', false, e);
+                  }}
                   onClose={() => setSmiley(false)}
                   style={{ bottom: '0', right: '0' }}
                 />
@@ -468,7 +473,7 @@ interface SessionRow {
 export function Prefs() {
   const win = useWin();
   const close = useClose();
-  const [tab, setTab] = useState<'general' | 'sounds' | 'privacy' | 'security'>(win.props.tab ?? 'general');
+  const [tab, setTab] = useState<'general' | 'appearance' | 'sounds' | 'privacy' | 'security'>(win.props.tab ?? 'general');
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const prefs = vault.value.prefs;
   const set = (fn: (p: typeof prefs) => void) =>
@@ -482,7 +487,7 @@ export function Prefs() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div class="tabs">
-        {(['general', 'sounds', 'privacy', 'security'] as const).map((t) => (
+        {(['general', 'appearance', 'sounds', 'privacy', 'security'] as const).map((t) => (
           <button key={t} class={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -553,6 +558,52 @@ export function Prefs() {
                 Pop up a notification for new IMs when MOL is in the background
               </label>
               <NotifyHelper />
+            </fieldset>
+          </>
+        )}
+        {tab === 'appearance' && (
+          <>
+            <fieldset class="group">
+              <legend>Theme</legend>
+              {(
+                [
+                  ['light', 'Light'],
+                  ['dark', 'Dark'],
+                  ['system', 'Match device'],
+                ] as const
+              ).map(([v, label]) => (
+                <label class="check" key={v}>
+                  <input type="radio" name="theme" checked={(prefs.theme ?? theme.value) === v} onChange={() => set((p) => (p.theme = v))} />
+                  {label}
+                </label>
+              ))}
+              <div class="muted" style={{ fontSize: '11px' }}>
+                Saved with your account, so it follows you to every device. In Dark, hard-to-read message colors are shown lighter.
+              </div>
+            </fieldset>
+            <fieldset class="group">
+              <legend>Color scheme</legend>
+              {(
+                [
+                  ['blue', 'Blue (default)'],
+                  ['olive', 'Olive Green'],
+                  ['silver', 'Silver'],
+                ] as const
+              ).map(([v, label]) => (
+                <label class="check" key={v}>
+                  <input
+                    type="radio"
+                    name="xp-scheme"
+                    checked={(prefs.xpScheme ?? xpScheme.value) === v}
+                    disabled={theme.value === 'dark'}
+                    onChange={() => set((p) => (p.xpScheme = v))}
+                  />
+                  {label}
+                </label>
+              ))}
+              <div class="muted" style={{ fontSize: '11px' }}>
+                Title bars, taskbar and Start menu colors for the Light theme.
+              </div>
             </fieldset>
           </>
         )}

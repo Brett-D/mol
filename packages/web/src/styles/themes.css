@@ -1,0 +1,271 @@
+/* MOL themes. The light Blue look is the default in xp.css and phone.css, written with CSS variables; this file
+   only overrides those variables (plus a handful of rules) for the XP colour schemes and the dark theme.
+   main.tsx sets <html data-theme="light|dark" data-xp-scheme="blue|olive|silver">. */
+
+/* ---------- XP colour schemes (light theme only): our own Olive Green and Silver look-alikes ---------- */
+:root[data-xp-scheme='olive']:not([data-theme='dark']) {
+  --xp-border: #8fa361;
+  --xp-border-inactive: #c3cca6;
+  --xp-title-active: linear-gradient(180deg, #8ca465 0%, #b9cc95 6%, #8ca465 14%, #7d9756 50%, #839d5b 85%, #687f43 100%);
+  --xp-title-inactive: linear-gradient(180deg, #c3cca8 0%, #d6dcc4 8%, #c6ceac 30%, #bcc5a0 85%, #b3bd96 100%);
+  --xp-title-text-inactive: #f4f6ec;
+  --xp-title-shadow: #43541f;
+  --xp-tbtn: radial-gradient(circle at 70% 75%, #66833a 0%, #7a9849 30%, #a3bd76 70%, #c4d7a1 100%);
+  --taskbar-bg: linear-gradient(180deg, #5e6f3a 0%, #a3b484 3%, #b6c597 6%, #adbd8c 10%, #a2b380 12%, #96a873 15%, #91a36d 20%, #8fa16b 38%, #92a46f 54%, #94a772 86%, #91a46f 89%, #8b9e69 92%, #829560 95%, #74874f 98%);
+  --task-btn-bg: linear-gradient(180deg, #b3c491, #9cb07a 50%, #93a771);
+  --task-btn-active-bg: linear-gradient(180deg, #7b8e55, #71844c);
+  --task-btn-flash-bg: linear-gradient(180deg, #b3c491, #93a771);
+  --task-btn-border: #66783f;
+  --tray-bg: linear-gradient(180deg, #7f9156 0%, #b9c99a 6%, #c6d4a9 10%, #b7c798 14%, #adbe8d 19%, #a8b988 63%, #b0c090 81%, #adbe8d 88%, #a9ba89 91%, #a2b482 94%, #95a874 97%, #7f9156 100%);
+  --tray-border: #55663a;
+  --tray-glow: #dbe6c2;
+  --start-border: #66783f;
+  --start-head-bg: linear-gradient(180deg, #7d9756 0%, #829d5b 20%, #8ca465 50%, #98af72 80%, #a3b97e 100%);
+  --start-right-bg: #e7ecd7;
+  --start-right-border: #c3cca6;
+  --start-right-text: #3a4a1c;
+  --start-foot-bg: linear-gradient(180deg, #98af72, #8ca465 30%, #91a96a 60%, #7d9756);
+  --ph-tabs-bg: linear-gradient(180deg, #a3b484 0%, #b6c597 8%, #96a873 20%, #8fa16b 45%, #92a46f 70%, #74874f 100%);
+  --ph-tabs-border: #55663a;
+}
+:root[data-xp-scheme='silver']:not([data-theme='dark']) {
+  --xp-border: #b5b5c6;
+  --xp-border-inactive: #d6d6df;
+  --xp-title-active: linear-gradient(180deg, #e3e3ea 0%, #fbfbfd 6%, #e0e0e8 14%, #cbcbd7 50%, #d2d2dd 85%, #a9a9bc 100%);
+  --xp-title-inactive: linear-gradient(180deg, #ececf1 0%, #f6f6f9 8%, #ebebf0 30%, #e1e1e8 85%, #d9d9e2 100%);
+  --xp-title-text: #1b1b2b;
+  --xp-title-text-inactive: #85859a;
+  --xp-title-shadow: rgba(255, 255, 255, 0.7);
+  --xp-tbtn: radial-gradient(circle at 70% 75%, #c2c2d0 0%, #d6d6e1 30%, #eeeef4 70%, #fff 100%);
+  --xp-tbtn-border: #7c7c92;
+  --xp-tbtn-glyph: #2c2c40;
+  --taskbar-bg: linear-gradient(180deg, #8c8ca2 0%, #f3f3f7 3%, #ebebf1 6%, #e3e3ea 10%, #dcdce4 15%, #d6d6df 20%, #d3d3dd 38%, #d6d6df 54%, #d0d0db 86%, #c6c6d3 92%, #b6b6c6 95%, #9d9db2 98%);
+  --task-btn-bg: linear-gradient(180deg, #fafafc, #e5e5ec 50%, #dadae3);
+  --task-btn-active-bg: linear-gradient(180deg, #b9b9c8, #c6c6d3);
+  --task-btn-flash-bg: linear-gradient(180deg, #fafafc, #dadae3);
+  --task-btn-border: #9393a8;
+  --task-btn-text: #1b1b2b;
+  --tray-bg: linear-gradient(180deg, #a9a9bc 0%, #f4f4f8 8%, #e6e6ed 50%, #d4d4de 100%);
+  --tray-border: #9393a8;
+  --tray-glow: #fff;
+  --tray-text: #1b1b2b;
+  --start-border: #9393a8;
+  --start-head-bg: linear-gradient(180deg, #a9a9bc 0%, #c3c3d1 25%, #d6d6e0 60%, #e6e6ed 100%);
+  --start-right-bg: #ededf2;
+  --start-right-border: #cfcfda;
+  --start-right-text: #1e1e48;
+  --start-foot-bg: linear-gradient(180deg, #d6d6e0, #c8c8d5 50%, #b4b4c5);
+  --ph-btn-border: rgba(60, 60, 90, 0.6);
+  --ph-tabs-bg: linear-gradient(180deg, #f3f3f7 0%, #e3e3ea 8%, #d6d6df 30%, #d3d3dd 60%, #b6b6c6 100%);
+  --ph-tabs-border: #9393a8;
+  --ph-tabs-text: #3a3a50;
+  --ph-tabs-active-text: #000;
+}
+/* The red Close button keeps its white X on light silver title bars. */
+:root[data-xp-scheme='silver']:not([data-theme='dark']) .xp-tbtn.close svg {
+  fill: #fff;
+  stroke: #fff;
+}
+
+/* ---------- Dark theme: charcoal glass title bars, dark faces, light text ---------- */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Window chrome, taskbar and Start menu */
+  --xp-face: #2b2c31;
+  --xp-border: #1d1e22;
+  --xp-border-inactive: #45474e;
+  --xp-title-active: linear-gradient(180deg, #3a3c43 0%, #6a6d78 6%, #3a3c43 14%, #232429 50%, #27282e 85%, #141518 100%);
+  --xp-title-inactive: linear-gradient(180deg, #4b4d55 0%, #5c5f68 8%, #4d4f57 30%, #45474f 85%, #3f4148 100%);
+  --xp-title-text: #fff;
+  --xp-title-text-inactive: #a9abb3;
+  --xp-title-shadow: #000;
+  --xp-tbtn: radial-gradient(circle at 70% 75%, #1e1f23 0%, #2d2f35 30%, #4e515a 70%, #70737e 100%);
+  --xp-tbtn-close: radial-gradient(circle at 70% 75%, #9a2a0c 0%, #b53b18 35%, #d05a37 75%, #e2876a 100%);
+  --xp-tbtn-border: #b4b6be;
+  --xp-tbtn-glyph: #fff;
+  --xp-select: #2f5fb8;
+  --xp-input-border: #5b5f6b;
+  --taskbar-bg: linear-gradient(180deg, #000 0%, #3a3c43 3%, #4b4e57 6%, #3d3f46 10%, #33353b 12%, #2a2c31 15%, #25262b 18%, #222327 20%, #202125 23%, #1f2024 38%, #212226 54%, #232428 86%, #212226 89%, #1e1f23 92%, #1a1b1e 95%, #131416 98%);
+  --task-btn-bg: linear-gradient(180deg, #52555e, #3d3f46 50%, #36383e);
+  --task-btn-active-bg: linear-gradient(180deg, #17181b, #1e1f23);
+  --task-btn-flash-bg: linear-gradient(180deg, #52555e, #36383e);
+  --task-btn-border: #0c0d0f;
+  --task-btn-text: #fff;
+  --tray-bg: linear-gradient(180deg, #0d0e10 0%, #34363c 6%, #3e4047 10%, #34363c 14%, #2e3035 19%, #2a2b30 63%, #2e3035 81%, #2d2f34 88%, #2b2d32 91%, #27282d 94%, #212226 97%, #111214 100%);
+  --tray-border: #000;
+  --tray-glow: #4d5058;
+  --tray-text: #fff;
+  --start-border: #0c0d0f;
+  --start-head-bg: linear-gradient(180deg, #4b4e57 0%, #33353b 12%, #2c2e33 20%, #28292e 47%, #232428 65%, #1f2024 90%, #1c1d21 100%);
+  --start-right-bg: #26282d;
+  --start-right-border: #3d4048;
+  --start-right-text: #cfdcff;
+  --start-foot-bg: linear-gradient(180deg, #33353b, #2a2c31 30%, #26272c 60%, #1c1d21);
+  --ph-btn-border: rgba(255, 255, 255, 0.55);
+  --ph-tabs-bg: linear-gradient(180deg, #3a3c43 0%, #2f3137 8%, #232428 20%, #1e1f23 45%, #202125 70%, #141518 100%);
+  --ph-tabs-border: #000;
+  --ph-tabs-text: #c4c7cf;
+  --ph-tabs-active-text: #fff;
+
+  /* Screen names in transcripts */
+  --me-blue: #7fa8ff;
+  --them-red: #ff7b7b;
+
+  /* Surfaces and text. --window-bg and --text match DARK_TEXT_BG and DARK_TEXT in lib/contrast.ts. */
+  --face: #2b2c31;
+  --text: #e6e6e6;
+  --text-soft: #b8bac1;
+  --text-dim: #8f9198;
+  --muted: #a5a7ae;
+  --window-bg: #1b1c1f;
+  --panel-bg: #232428;
+  --card-bg: #26272b;
+  --card-gradient: linear-gradient(180deg, #2a2c31, #23252b);
+  --strip-bg: #26272b;
+  --border: #4b4d55;
+  --hilite: #3c3e45;
+  --shadow-edge: #141518;
+  --group-border: #474950;
+  --row-line: #2c2d32;
+  --row-border: #3a3c42;
+  --link: #8ab4ff;
+  --legend: #8fb4ff;
+  --stage-text: #9fc0ff;
+  --err: #ff7b7b;
+  --ok: #6fd46f;
+  --select-text: #fff;
+  --focus-border: #6b9be0;
+
+  /* Controls */
+  --btn-bg: linear-gradient(180deg, #4b4d55 0%, #3a3c43 86%, #303237 100%);
+  --btn-active-bg: linear-gradient(180deg, #1f2024 0%, #26272c 8%, #2a2b30 94%, #34363b 100%);
+  --btn-border: #70737c;
+  --disabled-text: #6c6e75;
+  --disabled-border: #45474d;
+  --tool-hover-border: #5c5f68;
+  --tool-hover-bg: linear-gradient(180deg, #45474e, #36383e);
+  --tool-active-bg: #222327;
+  --hover-border: #4d7fd6;
+  --hover-bg: #2f4466;
+  --on-bg: #2b4a80;
+  --tab-bg: linear-gradient(180deg, #3e4047, #35373d 60%, #2d2e33);
+  --tab-border: #50535b;
+  --menu-bg: #26272b;
+  --menu-border: #55575f;
+  --bar-bg: linear-gradient(180deg, #35373d, #2b2c31);
+  --bar-border: #45474d;
+  --group-row-bg: linear-gradient(180deg, #303237, #28292e);
+  --th-bg: linear-gradient(180deg, #3a3c42, #2f3035);
+  --th-border: #4a4c52;
+  --meter-off: #45474d;
+
+  /* Buddy icons and pictures keep their own backgrounds inside a neutral mid-grey frame. */
+  --icon-bg: #8c8c8c;
+  --icon-frame: #6b6d73;
+  --icon-pane-bg: #55585f;
+  --icon-pane-pattern: radial-gradient(circle at 8px 8px, rgba(255, 255, 255, 0.1) 2px, transparent 3px), radial-gradient(circle at 22px 22px, rgba(0, 0, 0, 0.18) 3px, transparent 4px);
+  --tile-bg: #55575d;
+
+  /* Banners, notes and status chips */
+  --banner-bg: radial-gradient(ellipse at 50% 35%, #6e5c22 0%, #4d3f10 45%, #2f2706 100%);
+  --bl-banner-bg: linear-gradient(90deg, #5e4d14, #4d3f0d 60%, #3f330a);
+  --banner-border: #1f1903;
+  --banner-text: #ffd95c;
+  --banner-shadow: #000;
+  --banner-small: #e6d6a6;
+  --chooser-bg: linear-gradient(180deg, #33363f 0%, #22242a 50%, #141518 100%);
+  --tip-bg: #3b3928;
+  --tip-border: #8a8462;
+  --arrive-bg: #4d4519;
+  --warn-bg: #463c14;
+  --warn-border: #8a7020;
+  --note-bg: #38341f;
+  --note-border: #8a7a30;
+  --drop-bg: #22262e;
+  --drop-over-bg: #2c3a55;
+  --good-bg: #2a4428;
+  --good-border: #4f8a4a;
+  --bad-bg: #552a2a;
+  --chip-bg: #3a3b40;
+  --chip-border: #67686e;
+  --monitor: #3a3b40;
+  --monitor-stand: linear-gradient(#3a3b40, #26272b);
+}
+:root[data-theme='dark'] a {
+  color: var(--link);
+}
+
+/* Games keep their light look inside the window (only the frame follows the theme). xp.css gives these the
+   light values of the core variables; the dark-only ones are reset so their light fallbacks apply. */
+:root[data-theme='dark'] .xp-window:is([data-win='game'], [data-win='games']) > .xp-body,
+:root[data-theme='dark'] .phone :is([data-win='game'], [data-win='games']) {
+  color-scheme: light;
+  color: var(--text);
+  --text-soft: initial;
+  --text-dim: initial;
+  --card-bg: initial;
+  --card-gradient: initial;
+  --strip-bg: initial;
+  --shadow-edge: initial;
+  --group-border: initial;
+  --row-line: initial;
+  --row-border: initial;
+  --stage-text: initial;
+  --err: initial;
+  --ok: initial;
+  --focus-border: initial;
+  --btn-active-bg: initial;
+  --disabled-text: initial;
+  --disabled-border: initial;
+  --tool-hover-border: initial;
+  --tool-hover-bg: initial;
+  --tool-active-bg: initial;
+  --hover-border: initial;
+  --hover-bg: initial;
+  --on-bg: initial;
+  --tab-bg: initial;
+  --menu-bg: initial;
+  --menu-border: initial;
+  --bar-bg: initial;
+  --bar-border: initial;
+  --group-row-bg: initial;
+  --th-bg: initial;
+  --th-border: initial;
+  --meter-off: initial;
+  --icon-frame: initial;
+  --icon-pane-bg: initial;
+  --icon-pane-pattern: initial;
+  --tile-bg: initial;
+  --banner-bg: initial;
+  --bl-banner-bg: initial;
+  --banner-border: initial;
+  --banner-text: initial;
+  --banner-shadow: initial;
+  --banner-small: initial;
+  --chooser-bg: initial;
+  --tip-bg: initial;
+  --tip-border: initial;
+  --arrive-bg: initial;
+  --warn-bg: initial;
+  --warn-border: initial;
+  --note-bg: initial;
+  --note-border: initial;
+  --drop-bg: initial;
+  --drop-over-bg: initial;
+  --good-bg: initial;
+  --good-border: initial;
+  --bad-bg: initial;
+  --chip-bg: initial;
+  --chip-border: initial;
+  --monitor: initial;
+  --monitor-stand: initial;
+}
+:root[data-theme='dark'] .xp-window:is([data-win='game'], [data-win='games']) > .xp-body a,
+:root[data-theme='dark'] .phone :is([data-win='game'], [data-win='games']) a {
+  color: revert;
+}
+
+[data-theme='dark'] {
+  --signoff: #ff8a80;
+}

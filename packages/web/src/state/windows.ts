@@ -29,7 +29,9 @@ export type WinKind =
   | 'display'
   | 'uploads'
   | 'notify'
-  | 'picture';
+  | 'picture'
+  | 'games'
+  | 'game';
 
 export interface Win {
   id: string;
@@ -76,11 +78,19 @@ const SIZES: Partial<Record<WinKind, [number, number]>> = {
   uploads: [480, 460],
   notify: [420, 420],
   picture: [680, 540],
+  games: [460, 380],
 };
 
 export const wins = signal<Win[]>([]);
 let seq = 0;
 let zTop = 10;
+
+/** Phones show one screen at a time: the newest open window that isn't a tab (Buddy List, Chats). */
+export const PHONE_TAB_KINDS: ReadonlySet<WinKind> = new Set<WinKind>(['buddylist', 'chats']);
+export const phoneTopWin = computed(() => {
+  const stack = wins.value.filter((w) => !w.min && !PHONE_TAB_KINDS.has(w.kind));
+  return stack.length ? stack.reduce((a, b) => (a.z > b.z ? a : b)) : null;
+});
 
 export const activeWin = computed(() => {
   const visible = wins.value.filter((w) => !w.min);
@@ -99,10 +109,14 @@ function place(kind: WinKind, w: number, h: number): { x: number; y: number } {
   };
 }
 
+/** Must-acknowledge dialogs (the recovery code) stay above every other window until they're closed. */
+const ON_TOP: ReadonlySet<WinKind> = new Set<WinKind>(['recovery-code']);
+const onTopWin = () => wins.value.find((w) => ON_TOP.has(w.kind));
+
 export function openWin(
   kind: WinKind,
   props: Record<string, any> = {},
-  opts: { key?: string; focus?: boolean; flash?: boolean } = {},
+  opts: { key?: string; focus?: boolean; flash?: boolean; size?: [number, number] } = {},
 ): Win {
   const key = opts.key ?? kind;
   const existing = wins.value.find((w) => w.key === key);
@@ -112,12 +126,13 @@ export function openWin(
     if (Object.keys(props).length) updateWin(existing.id, { props: { ...existing.props, ...props } });
     return wins.value.find((w) => w.id === existing.id)!;
   }
-  const [w, h] = SIZES[kind] ?? [400, 320];
+  const [w, h] = opts.size ?? SIZES[kind] ?? [400, 320];
   const vw = typeof window === 'undefined' ? 1024 : window.innerWidth;
   const vh = typeof window === 'undefined' ? 768 : window.innerHeight - 30;
   const ww = Math.min(w, vw - 16);
   const hh = Math.min(h, vh - 16);
-  const focus = opts.focus !== false;
+  // Windows that open while the recovery code is showing (e.g. a room from a share link) go behind it.
+  const focus = opts.focus !== false && (ON_TOP.has(kind) || !onTopWin());
   // A background window goes just under the active one (which is lifted above it), never on top.
   const active = focus ? null : activeWin.value;
   const win: Win = {
@@ -146,6 +161,8 @@ export function focusWin(id: string): void {
   if (!w) return;
   if (w.z === zTop && !w.min && !w.flash) return;
   updateWin(id, { z: ++zTop, min: false, flash: false });
+  const top = onTopWin();
+  if (top && top.id !== id) updateWin(top.id, { z: ++zTop });
 }
 
 export function closeWin(id: string): void {

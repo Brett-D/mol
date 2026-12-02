@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../../lib/api.ts';
 import { prepareBuddyIcon } from '../../lib/images.ts';
-import { deleteLibraryItem, type LibraryItem, libraryUrl, libraryVersion, listLibrary, shareToLibrary } from '../../lib/library.ts';
+import { deleteLibraryItem, type LibraryItem, libraryUrl, shareToLibrary } from '../../lib/library.ts';
 import { openWin } from '../../state/windows.ts';
 import { me, userName } from '../../state/store.ts';
 import { BatchIconUpload } from './BatchIconUpload.tsx';
+import { IconBrowser, notePick, useIconEntries } from './IconBrowser.tsx';
 
 interface IconInfo {
   id: string;
@@ -65,31 +66,26 @@ function Section({ title, tiles, onPick, onDelete }: { title: string; tiles: Til
 }
 
 export function IconPicker({ onMessage }: { onMessage: (m: string) => void }) {
-  const [index, setIndex] = useState<IconIndex | null>(null);
-  const [shared, setShared] = useState<LibraryItem[]>([]);
+  const { entries, index, library: shared, popularity, reload: loadShared } = useIconEntries();
   const [share, setShare] = useState(false);
   const [batch, setBatch] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const loadShared = () => void listLibrary('icon').then(setShared).catch(() => undefined);
-  useEffect(() => {
-    void fetch('/buddyicons/index.json')
-      .then((r) => r.json())
-      .then(setIndex);
-  }, []);
-  useEffect(loadShared, [libraryVersion.value]);
 
-  const setIcon = async (blob: Blob, label: string) => {
+  const setIcon = async (blob: Blob, label: string): Promise<boolean> => {
     try {
       await api('PUT', '/api/icon', blob);
       onMessage(`Your buddy icon is now "${label}".`);
+      return true;
     } catch (e) {
       onMessage(errorText(e));
+      return false;
     }
   };
   const pick = async (t: Tile) => {
     const blob = await (await fetch(t.src, { credentials: 'same-origin' })).blob();
-    await setIcon(blob, t.caption);
+    if (await setIcon(blob, t.caption)) notePick(t.libraryId ? `lib:${t.libraryId}` : `b:${t.key}`);
   };
+  const pickEntry = (e: { key: string; src: string; caption: string; libraryId?: string }) => void pick({ key: e.libraryId ? `lib-${e.libraryId}` : e.key.slice(2), src: e.src, caption: e.caption, libraryId: e.libraryId });
   const upload = async (f: File) => {
     try {
       const icon = await prepareBuddyIcon(f);
@@ -128,10 +124,10 @@ export function IconPicker({ onMessage }: { onMessage: (m: string) => void }) {
     libraryId: s.id,
     ownerId: s.ownerId,
   }));
+  const del = (t: { libraryId?: string }) => void deleteLibraryItem(t.libraryId!).then(loadShared);
 
-  return (
-    <div class="bi-page">
-      <h2>Most Popular Buddy Icons</h2>
+  const sections = (
+    <>
       {!index && <div class="muted">Loading...</div>}
       <Section title="All Buddy Icons" tiles={all.map(builtIn)} onPick={(t) => void pick(t)} />
       {index?.categories
@@ -145,15 +141,17 @@ export function IconPicker({ onMessage }: { onMessage: (m: string) => void }) {
           title={c ? `My Icons: ${c}` : 'My Icons'}
           tiles={mine.filter((s) => (s.category ?? '') === c).map((s) => libTile(s, s.name))}
           onPick={(t) => void pick(t)}
-          onDelete={(t) => void deleteLibraryItem(t.libraryId!).then(loadShared)}
+          onDelete={del}
         />
       ))}
-      <Section
-        title="Uploaded by Friends"
-        tiles={community}
-        onPick={(t) => void pick(t)}
-        onDelete={(t) => void deleteLibraryItem(t.libraryId!).then(loadShared)}
-      />
+      <Section title="Uploaded by Friends" tiles={community} onPick={(t) => void pick(t)} onDelete={del} />
+    </>
+  );
+
+  return (
+    <div class="bi-page">
+      <h2>Most Popular Buddy Icons</h2>
+      <IconBrowser entries={entries} popularity={popularity} onPick={pickEntry} onDelete={del} idle={sections} />
       <fieldset class="group">
         <legend>Your own icon</legend>
         <div class="row" style={{ flexWrap: 'wrap' }}>

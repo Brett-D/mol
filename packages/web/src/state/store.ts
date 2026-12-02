@@ -46,6 +46,13 @@ export interface Prefs {
   autoAddNew: boolean;
   /** Show 24px instead of 48px buddy icons in the Buddy List. */
   smallListIcons?: boolean;
+  /**
+   * Light (the default), Dark, or follow the device. Left out of the defaults on purpose: unset means "not
+   * chosen yet", so the device's last theme stays on screen while the vault is still loading.
+   */
+  theme?: 'light' | 'dark' | 'system';
+  /** Windows XP colour scheme used with the light theme. Default 'blue'. */
+  xpScheme?: 'blue' | 'olive' | 'silver';
 }
 
 export interface Vault {

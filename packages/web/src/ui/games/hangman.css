@@ -1,0 +1,308 @@
+/* Hangman. The drawing is inline SVG; everything else is plain XP-style boxes. */
+.hm {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--xp-face, #ece9d8);
+  font-family: Tahoma, Verdana, sans-serif;
+  font-size: 12px;
+}
+.hm-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border-bottom: 1px solid #aca899;
+  background: linear-gradient(#fbfaf6, #e3e0d2);
+}
+.hm-round {
+  flex: none;
+  color: #444;
+}
+.hm-status {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hm-you {
+  color: #0a5a0a;
+}
+.hm-banner {
+  flex: none;
+  padding: 4px 8px;
+  background: #ffffe1;
+  border-bottom: 1px solid #c9c38f;
+}
+.hm-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+.hm-draw {
+  flex: none;
+  width: 160px;
+  display: flex;
+  align-items: flex-start;
+}
+.hm-gallows {
+  width: 100%;
+  height: auto;
+  border: 2px solid;
+  border-color: #808080 #fff #fff #808080;
+  image-rendering: pixelated;
+}
+.hm-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+.hm-hint {
+  color: #333;
+}
+.hm-word {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 6px;
+  background: #fff;
+  border: 2px solid;
+  border-color: #808080 #fff #fff #808080;
+}
+.hm-wordpart {
+  display: inline-flex;
+  gap: 3px;
+}
+.hm-tile {
+  width: 22px;
+  height: 28px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 3px solid #333;
+  font: bold 20px/1 'Courier New', monospace;
+  color: #000;
+}
+.hm-tile.found {
+  color: #0a5a0a;
+}
+.hm-tile.missed {
+  color: #c00000;
+  opacity: 0.75;
+}
+.hm-misses {
+  color: #333;
+}
+.hm-miss-letters {
+  color: #c00000;
+  font-weight: bold;
+  letter-spacing: 2px;
+}
+.hm-check {
+  padding: 4px 6px;
+  border: 1px solid #aca899;
+  background: #fff;
+}
+.hm-check.ok {
+  border-color: #6aa84f;
+  background: #eef8e8;
+}
+.hm-check.bad {
+  border-color: #c00000;
+  background: #fff0f0;
+  color: #900;
+  font-weight: bold;
+}
+.hm-solve {
+  gap: 4px;
+}
+.hm-solve input {
+  flex: 1;
+  min-width: 0;
+}
+.hm-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hm-pick label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hm-pick-row {
+  gap: 4px;
+}
+.hm-pick-row input {
+  flex: 1;
+  min-width: 0;
+}
+.hm-pick input {
+  font-size: 13px;
+}
+.hm-err {
+  color: #c00000;
+}
+.hm-waiting,
+.hm-final {
+  margin: auto;
+  text-align: center;
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hm-score {
+  flex: none;
+  width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-y: auto;
+  background: #fff;
+  border: 2px solid;
+  border-color: #808080 #fff #fff #808080;
+}
+.hm-score-title {
+  padding: 2px 6px;
+  background: #d6dff7;
+  font-weight: bold;
+}
+.hm-score-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+}
+.hm-score-row.turn {
+  background: #fff6c8;
+}
+.hm-score-row.gone {
+  opacity: 0.5;
+}
+.hm-score-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex: none;
+}
+.hm-score-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hm-keys {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(13, 1fr);
+  gap: 3px;
+  padding: 0 8px 8px;
+}
+.hm-key {
+  height: 30px;
+  min-width: 0;
+  padding: 0;
+  font: bold 14px Tahoma, sans-serif;
+  color: #000;
+  background: linear-gradient(#fff, #e3e0d2);
+  border: 1px solid #7a7a7a;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.hm-key:hover:not(:disabled) {
+  border-color: #e9a23b;
+  box-shadow: inset 0 0 0 1px #f8d48c;
+}
+.hm-key:disabled {
+  cursor: default;
+  color: #a0a0a0;
+  background: #e6e4dc;
+  border-color: #c0bdb0;
+}
+.hm-key.good,
+.hm-key.good:disabled {
+  color: #fff;
+  background: #3a9a3a;
+  border-color: #2a722a;
+}
+.hm-key.bad,
+.hm-key.bad:disabled {
+  color: #fff;
+  background: #c83232;
+  border-color: #962020;
+}
+.hm-key.pending {
+  outline: 2px dashed #316ac5;
+}
+.hm-rules {
+  max-width: 420px;
+}
+
+/* Phone: one column, big keys. */
+.hm-phone {
+  font-size: 15px;
+}
+.hm-phone .hm-top {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.hm-phone .hm-status {
+  text-align: left;
+  white-space: normal;
+}
+.hm-phone .hm-main {
+  flex-direction: column;
+  overflow-y: auto;
+}
+.hm-phone .hm-draw {
+  width: 100%;
+  justify-content: center;
+}
+.hm-phone .hm-gallows {
+  width: auto;
+  height: 150px;
+}
+.hm-phone .hm-center {
+  overflow: visible;
+}
+.hm-phone .hm-tile {
+  width: 20px;
+  font-size: 18px;
+}
+.hm-phone .hm-score {
+  width: auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.hm-phone .hm-score-title {
+  width: 100%;
+}
+.hm-phone .hm-score-row {
+  min-width: 45%;
+}
+.hm-phone .hm-keys {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.hm-phone .hm-key {
+  height: 44px;
+  font-size: 18px;
+}
+.hm-phone input,
+.hm-phone .btn {
+  min-height: 44px;
+  font-size: 16px;
+}

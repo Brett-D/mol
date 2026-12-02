@@ -1,0 +1,142 @@
+/* Shared look for MOL games. Each game adds its own CSS next to its module. */
+.game-host {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--xp-face, #ece9d8);
+  user-select: none;
+}
+.game-loading {
+  color: #555;
+}
+.games-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: #fff;
+  height: 100%;
+  overflow-y: auto;
+}
+.game-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: #000;
+}
+.game-tile:hover,
+.game-tile:focus-visible {
+  background: #c1d2ee;
+  border-color: #316ac5;
+}
+.game-tile img {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.game-tile b {
+  display: block;
+}
+.game-tile small {
+  color: #555;
+}
+.phone .game-tile {
+  min-height: 64px;
+  font-size: 16px;
+}
+
+/* Multiplayer lobby */
+.game-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+.lobby-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 15px;
+}
+.lobby-head img {
+  width: 40px;
+  height: 40px;
+}
+.lobby-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lobby-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 84px;
+  padding: 6px 4px;
+  border: 1px solid #b6bcc6;
+  border-radius: 4px;
+  background: #fff;
+  text-align: center;
+}
+.lobby-player img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+.lobby-player.away {
+  opacity: 0.5;
+}
+.lobby-player small {
+  color: #557;
+}
+.game-public {
+  display: block;
+  color: var(--good-text, #2a6a2a);
+  font-style: italic;
+}
+
+/* Public game leaderboards (leaderboard.tsx) */
+.pg-board {
+  font-size: 11px;
+}
+.pg-board-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.pg-board-tabs button {
+  border: 1px solid #919b9c;
+  background: linear-gradient(#fff, #ecebe5);
+  padding: 1px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.pg-board-tabs button.on {
+  font-weight: bold;
+  border-top: 2px solid #ffc83c;
+}
+.pg-board-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pg-board-table th,
+.pg-board-table td {
+  text-align: left;
+  padding: 1px 4px;
+  border-bottom: 1px solid #e0dfe3;
+}
+.pg-board-table tr.me {
+  background: #fff6c8;
+  font-weight: bold;
+}
+.games-notify {
+  margin-top: 6px;
+  font-size: 11px;
+}

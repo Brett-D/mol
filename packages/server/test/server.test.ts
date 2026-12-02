@@ -545,6 +545,11 @@ describe('shared library', () => {
     expect((await bob.req('GET', '/api/library?kind=icon')).body.map((i: { id: string }) => i.id)).not.toContain(mine.body.id);
     expect((await bob.req('GET', `/api/library/${mine.body.id}/data`)).status).toBe(404);
     expect((await alice.req('GET', `/api/library/${mine.body.id}/data`)).status).toBe(200);
+    // Picking a private icon counts for its owner, but its id never shows up in anyone else's Popular list.
+    expect((await alice.req('POST', '/api/icons/pick', { key: `lib:${mine.body.id}` })).status).toBe(200);
+    expect((await bob.req('POST', '/api/icons/pick', { key: `lib:${mine.body.id}` })).status).toBe(404);
+    expect((await alice.req('GET', '/api/icons/popular')).body).toHaveProperty(`lib:${mine.body.id}`);
+    expect((await bob.req('GET', '/api/icons/popular')).body).not.toHaveProperty(`lib:${mine.body.id}`);
     const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(40)]);
     expect((await alice.req('POST', '/api/library?kind=sound&name=Welcome&shared=0', undefined, webm)).body.mime).toBe('audio/webm');
   });
@@ -759,6 +764,222 @@ describe('presence grace period', () => {
     await waitFor(() => offlineFor(got, bob.id).length === 1);
     watch.close();
     built.ctx.hub.graceMs = 0;
+  });
+});
+
+describe('live game relay', () => {
+  it('forwards encrypted game traffic to the other members only, without storing it', async () => {
+    const im: Conversation = (await admin.req('POST', '/api/conversations/im', { userId: carol.id })).body;
+    const before = (built.ctx.db.prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n;
+    const [aws, cws, bws] = await Promise.all([connect(admin), connect(carol), connect(bob)]);
+    const carolGot: any[] = [];
+    const bobGot: any[] = [];
+    cws.on('message', (d) => carolGot.push(JSON.parse(String(d))));
+    bws.on('message', (d) => bobGot.push(JSON.parse(String(d))));
+    const frame = (i: number) => JSON.stringify({ t: 'relay', convId: im.id, id: `relay-${i}-abcdef`, epochId: 'ep', nonce: 'n', ct: 'c'.repeat(40), sig: 's' });
+    aws.send(frame(0));
+    await waitFor(() => carolGot.some((m) => m.t === 'relay'));
+    expect(carolGot.find((m) => m.t === 'relay')).toMatchObject({ convId: im.id, senderId: admin.id, id: 'relay-0-abcdef' });
+    // Bob isn't in this conversation, and nothing was stored.
+    bws.send(JSON.stringify({ t: 'relay', convId: im.id, id: 'relay-bob-abcdef', epochId: 'ep', nonce: 'n', ct: 'c', sig: 's' }));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(bobGot.some((m) => m.t === 'relay')).toBe(false);
+    expect(carolGot.some((m) => m.t === 'relay' && m.senderId === bob.id)).toBe(false);
+    expect((built.ctx.db.prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n).toBe(before);
+    // A flood is cut off at the burst limit.
+    for (let i = 1; i <= 200; i++) aws.send(frame(i));
+    await new Promise((r) => setTimeout(r, 300));
+    const n = carolGot.filter((m) => m.t === 'relay').length;
+    expect(n).toBeGreaterThan(50);
+    expect(n).toBeLessThan(120);
+    for (const s of [aws, cws, bws]) s.close();
+  });
+});
+
+describe('public game lobbies', () => {
+  it('runs a server-side game: join, countdown, ticks with snapshots, input, results and summaries', async () => {
+    const lobbies = built.ctx.lobbies;
+    lobbies.register({
+      id: 'test-count',
+      tickHz: 50,
+      snapEvery: 2,
+      minPlayers: 2,
+      maxPlayers: 4,
+      countdownSec: 0.1,
+      joinInProgress: false,
+      maxRoundSec: 10,
+      modes: ['first-to-3'],
+      create: (ctx, players) => {
+        const score = new Map(players.map((p) => [p.id, 0]));
+        let ticks = 0;
+        return {
+          join: () => false,
+          leave: (id) => void score.delete(id),
+          input: (id, input) => {
+            const add = (input as { add?: unknown })?.add;
+            if (typeof add === 'number' && score.has(id)) score.set(id, score.get(id)! + Math.min(1, add));
+          },
+          tick: () => void ticks++,
+          snapshot: () => ({ ticks, score: Object.fromEntries(score), seed: ctx.seed, mode: ctx.mode }),
+          results: () => {
+            const done = [...score].find(([, s]) => s >= 3);
+            return done ? [...score].sort((a, b) => b[1] - a[1]).map(([id, s]) => ({ id, score: `${s}`, value: s })) : null;
+          },
+        };
+      },
+    });
+    const watcher = await connect(carol);
+    const seen: any[] = [];
+    watcher.on('message', (d) => seen.push(JSON.parse(String(d))));
+    const [a, b] = await Promise.all([connect(admin), connect(bob)]);
+    const got: any[] = [];
+    a.on('message', (d) => got.push(JSON.parse(String(d))));
+    a.send(JSON.stringify({ t: 'pg-join', game: 'nope' }));
+    await waitFor(() => got.some((m) => m.t === 'pg-error' && m.code === 'no_such_game' && m.game === 'nope' && m.room === 'public'));
+    a.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
+    await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.members.length === 1 && m.lobby.phase === 'waiting'));
+    await waitFor(() => seen.some((m) => m.t === 'pg-summary' && m.games.some((g: any) => g.game === 'test-count' && g.members === 1)));
+    b.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
+    await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'countdown'));
+    await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'playing' && m.lobby.playing.length === 2));
+    await waitFor(() => got.some((m) => m.t === 'pg-snap' && m.game === 'test-count' && m.snap.ticks > 2));
+    const cdSeed = got.find((m) => m.t === 'pg-lobby' && m.lobby.phase === 'countdown').lobby.seed;
+    expect(got.find((m) => m.t === 'pg-snap').snap.seed).toBe(cdSeed);
+    for (let i = 0; i < 3; i++) a.send(JSON.stringify({ t: 'pg-in', game: 'test-count', input: { add: 99 } }));
+    await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'results'));
+    const res = got.find((m) => m.t === 'pg-lobby' && m.lobby.phase === 'results').lobby.results;
+    expect(res[0]).toEqual({ id: admin.id, score: '3', value: 3 });
+    const board = (await bob.req('GET', '/api/games/test-count/leaderboard?mode=first-to-3&period=day')).body;
+    expect(board[0]).toMatchObject({ userId: admin.id, best: '3', value: 3, wins: 1, rounds: 1 });
+    expect(board[1]).toMatchObject({ userId: bob.id, wins: 0, rounds: 1 });
+    expect((await bob.req('GET', '/api/games/test-count/leaderboard?mode=first-to-3&period=year')).status).toBe(400);
+    // A draw (shared first place) is nobody's win.
+    const { saveResults, leaderboard } = await import('../src/games/scores.ts');
+    saveResults(built.ctx.db)({ game: 'draw-test', mode: 'm', room: 'public', round: 1, ranking: [{ id: admin.id, score: 'Draw', place: 1 }, { id: bob.id, score: 'Draw', place: 1 }] });
+    saveResults(built.ctx.db)({ game: 'draw-test', mode: 'm', room: 'chat-room', round: 2, ranking: [{ id: admin.id, score: 'Win' }] });
+    expect(leaderboard(built.ctx.db, 'draw-test', 'm', 'day').map((r) => [r.wins, r.rounds])).toEqual([[0, 1], [0, 1]]);
+    expect(got.filter((m) => m.t === 'pg-snap').every((m) => m.snap.mode === 'first-to-3')).toBe(true);
+
+    // A second tab with the same lobby open: closing that one doesn't take the player out.
+    const a2 = await connect(admin);
+    a2.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
+    await new Promise((r) => setTimeout(r, 150));
+    a2.send(JSON.stringify({ t: 'pg-leave', game: 'test-count' }));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(lobbies.lobby('test-count')?.members.has(admin.id)).toBe(true);
+    a2.send(JSON.stringify({ t: 'pg-join', game: 'test-count' }));
+    await new Promise((r) => setTimeout(r, 150));
+    a2.close(1000);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(lobbies.lobby('test-count')?.members.has(admin.id)).toBe(true);
+
+    // Joining another public game moves the account; its other connections are told.
+    const b2 = await connect(bob);
+    const b2got: any[] = [];
+    b2.on('message', (d) => b2got.push(JSON.parse(String(d))));
+    b.send(JSON.stringify({ t: 'pg-join', game: 'ski-open' }));
+    await waitFor(() => b2got.some((m) => m.t === 'pg-left' && m.game === 'test-count' && m.room === 'public'));
+    expect(lobbies.lobby('test-count')?.members.has(bob.id)).toBe(false);
+    b.send(JSON.stringify({ t: 'pg-leave', game: 'ski-open' }));
+    b2.close(1000);
+
+    // Closing the last connection leaves the lobby; an empty lobby goes away.
+    b.close(1000);
+    await waitFor(() => lobbies.lobby('test-count')?.members.size === 1);
+    a.close(1000);
+    await waitFor(() => !lobbies.lobby('test-count'));
+    await waitFor(() => seen.findLast((m) => m.t === 'pg-summary')?.games.length === 0);
+    watcher.close();
+  });
+});
+
+describe('buddy icon picks', () => {
+  it('counts different people first and validates keys', async () => {
+    expect((await alice.req('POST', '/api/icons/pick', { key: 'b:cat' })).status).toBe(200);
+    await alice.req('POST', '/api/icons/pick', { key: 'b:cat' });
+    await alice.req('POST', '/api/icons/pick', { key: 'b:dog' });
+    await bob.req('POST', '/api/icons/pick', { key: 'b:dog' });
+    expect((await bob.req('POST', '/api/icons/pick', { key: '../etc' })).status).toBe(400);
+    // Library keys must be real items the person can see.
+    expect((await bob.req('POST', '/api/icons/pick', { key: 'lib:made-up-id' })).status).toBe(404);
+    const pop = (await carol.req('GET', '/api/icons/popular')).body;
+    expect(pop['b:dog']).toBeGreaterThan(pop['b:cat']);
+    expect(Math.floor(pop['b:cat'])).toBe(1);
+  });
+});
+
+describe('GIF search (GIPHY proxy)', () => {
+  it('is off without a key; proxies search with caching, rating and the media host check', async () => {
+    expect((await alice.req('GET', '/api/gifs/config')).body).toEqual({ search: false });
+    expect((await alice.req('GET', '/api/gifs/search?q=cat')).status).toBe(404);
+
+    const http = await import('node:http');
+    const hits: URL[] = [];
+    const fake = http.createServer((req, res) => {
+      const u = new URL(req.url!, 'http://x');
+      hits.push(u);
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          data: [
+            {
+              id: 'abc',
+              title: 'Cat GIF',
+              // Shaped like GIPHY's messaging bundle: no "downsized"; the original is small enough to send.
+              images: {
+                original: { url: 'https://media2.giphy.com/media/abc/giphy.gif', width: '320', height: '240', size: '900000' },
+                fixed_width: { url: 'https://media2.giphy.com/media/abc/200w.gif', width: '200', height: '150', size: '1200000' },
+                fixed_width_small: { url: 'https://media2.giphy.com/media/abc/100w.gif', width: '100', height: '75', size: '200000' },
+                fixed_height_small: { url: 'https://media2.giphy.com/media/abc/100.gif', width: '133', height: '100', size: '70000' },
+              },
+            },
+          ],
+          pagination: { total_count: 500, count: 1, offset: Number(u.searchParams.get('offset')) },
+        }),
+      );
+    });
+    await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
+    const cfg = built.ctx.cfg;
+    cfg.giphyApiKey = 'test-key';
+    cfg.giphyApiBase = `http://127.0.0.1:${(fake.address() as { port: number }).port}`;
+    try {
+      expect((await alice.req('GET', '/api/gifs/config')).body).toEqual({ search: true });
+      const r = await alice.req('GET', '/api/gifs/search?q=%20Funny%20%20CAT%20');
+      expect(r.status).toBe(200);
+      expect(r.body.items[0]).toMatchObject({ id: 'abc', title: 'Cat GIF', w: 320, h: 240 });
+      expect(r.body.items[0].full).toBe(`/api/gifs/media?u=${encodeURIComponent('https://media2.giphy.com/media/abc/giphy.gif')}`);
+      expect(r.body.items[0].preview).toBe(`/api/gifs/media?u=${encodeURIComponent('https://media2.giphy.com/media/abc/100.gif')}`);
+      expect(r.body.next).toBe(1);
+      expect(hits[0].pathname).toBe('/v1/gifs/search');
+      expect(hits[0].searchParams.get('q')).toBe('funny cat');
+      expect(hits[0].searchParams.get('rating')).toBe('pg-13');
+      expect(hits[0].searchParams.get('api_key')).toBe('test-key');
+      // Same normalized query: served from the cache, and the key never reaches the client.
+      expect((await bob.req('GET', '/api/gifs/search?q=funny cat')).body.items).toHaveLength(1);
+      expect(hits).toHaveLength(1);
+      expect(JSON.stringify(r.body)).not.toContain('test-key');
+
+      // Admins pick the rating and can turn search off.
+      expect((await alice.req('PUT', '/api/admin/settings', { gifRating: 'g' })).status).toBe(403);
+      expect((await admin.req('PUT', '/api/admin/settings', { gifRating: 'g' })).status).toBe(200);
+      await alice.req('GET', '/api/gifs/trending');
+      expect(hits.at(-1)!.pathname).toBe('/v1/gifs/trending');
+      expect(hits.at(-1)!.searchParams.get('rating')).toBe('g');
+      expect((await admin.req('GET', '/api/admin/settings')).body).toMatchObject({ gifSearch: true, gifSearchAvailable: true, gifRating: 'g' });
+
+      // Media comes only from GIPHY's CDN.
+      for (const u of ['http://media2.giphy.com/x.gif', 'https://evil.com/x.gif', 'https://media.giphy.com.evil.com/x.gif', 'https://127.0.0.1/x']) {
+        expect((await alice.req('GET', `/api/gifs/media?u=${encodeURIComponent(u)}`)).status).toBe(400);
+      }
+
+      expect((await admin.req('PUT', '/api/admin/settings', { gifSearch: false })).status).toBe(200);
+      expect((await alice.req('GET', '/api/gifs/config')).body).toEqual({ search: false });
+      expect((await alice.req('GET', '/api/gifs/search?q=dog')).status).toBe(404);
+      await admin.req('PUT', '/api/admin/settings', { gifSearch: true, gifRating: 'pg-13' });
+    } finally {
+      cfg.giphyApiKey = null;
+      fake.close();
+    }
   });
 });
 

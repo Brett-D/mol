@@ -140,6 +140,11 @@ export class Hub {
     for (const ws of set) if (ws.readyState === 1) ws.send(data);
   }
 
+  /** Sends an already-serialized message (used to serialize a game snapshot once for many players). */
+  sendRaw(userId: string, data: string): void {
+    for (const ws of this.conns.get(userId) ?? []) if (ws.readyState === 1) ws.send(data);
+  }
+
   broadcast(msg: ServerWsMsg, except?: string): void {
     for (const id of this.conns.keys()) if (id !== except) this.send(id, msg);
   }

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signOff } from '../../state/session.ts';
 import { balloons, conversations, invites, me, myAway, setMode, users } from '../../state/store.ts';
-import { closeWin, openWin, type Win, wins } from '../../state/windows.ts';
+import { closeWin, openWin, PHONE_TAB_KINDS, phoneTopWin, type Win, wins } from '../../state/windows.ts';
 import { unreadCount } from '../../state/chat.ts';
 import { APP_ICON, BuddyIcon, ui, WinCtx } from '../components/common.tsx';
 import { REGISTRY } from '../registry.tsx';
+import { GAMES_ICON } from '../games/catalog.ts';
 import { openPeopleMenu, openRoomMenu } from '../windows/Conversation.tsx';
 import { BuddyList } from '../windows/BuddyList.tsx';
 import { AwayWindow } from '../windows/Dialogs.tsx';
@@ -59,6 +60,14 @@ function MeScreen() {
           <img src={ui('setup')} alt="" />
           Sounds
         </button>
+        <button onClick={() => openWin('prefs', { tab: 'appearance' })}>
+          <img src={ui('image')} alt="" />
+          Appearance (light or dark)
+        </button>
+        <button onClick={() => openWin('games')}>
+          <img src={GAMES_ICON} alt="" />
+          Games
+        </button>
         <button onClick={() => openWin('notify')}>
           <img src={APP_ICON} alt="" />
           Install MOL & notifications
@@ -107,7 +116,7 @@ function MeScreen() {
         </button>
       </div>
       <div class="card">
-        <button onClick={() => void signOff()} style={{ color: '#c00' }}>
+        <button onClick={() => void signOff()} style={{ color: 'var(--signoff, #c00)' }}>
           <img src={ui('block')} alt="" />
           Sign Off
         </button>
@@ -161,8 +170,8 @@ export function PhoneShell() {
   }, []);
 
   // Screens stacked over the tabs: every open window except the Buddy List (which is a tab).
-  const stack = wins.value.filter((w) => !w.min && w.kind !== 'buddylist' && w.kind !== 'chats').sort((a, b) => a.z - b.z);
-  const top = stack[stack.length - 1];
+  const stack = wins.value.filter((w) => !w.min && !PHONE_TAB_KINDS.has(w.kind));
+  const top = phoneTopWin.value ?? undefined;
 
   const header = (w: Win | null, title: string, sub?: string) => {
     const def = w ? REGISTRY[w.kind] : null;
@@ -250,19 +259,20 @@ export function PhoneShell() {
                 </div>
               </WinCtx.Provider>
             )}
-            {top && (
-              <div class="ph-screen" key={top.id} style={{ zIndex: 2 }}>
-                {header(top, (REGISTRY[top.kind].phoneTitle ?? REGISTRY[top.kind].title)(top))}
-                <WinCtx.Provider value={top}>
-                  <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} data-win={top.kind}>
+            {/* Games under the top screen (or minimized) stay mounted but hidden, so an incoming chat doesn't end them. */}
+            {[...wins.value.filter((w) => w.kind === 'game' && w !== top), ...(top ? [top] : [])].map((w) => (
+              <div class="ph-screen" key={w.id} style={w === top ? { zIndex: 2 } : { display: 'none' }} aria-hidden={w === top ? undefined : true}>
+                {header(w, (REGISTRY[w.kind].phoneTitle ?? REGISTRY[w.kind].title)(w))}
+                <WinCtx.Provider value={w}>
+                  <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} data-win={w.kind}>
                     {(() => {
-                      const C = REGISTRY[top.kind].component;
+                      const C = REGISTRY[w.kind].component;
                       return <C />;
                     })()}
                   </div>
                 </WinCtx.Provider>
               </div>
-            )}
+            ))}
           </div>
           <nav class="ph-tabs">
             {(

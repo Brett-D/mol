@@ -19,6 +19,9 @@ export interface Config {
   trustProxy: number;
   /** How long a dropped connection stays signed on before buddies see a sign-off (ms). */
   presenceGraceMs: number;
+  /** GIPHY API key for GIF search (app setting GIPHY_API_KEY); search is hidden without it. */
+  giphyApiKey: string | null;
+  giphyApiBase: string;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -41,6 +44,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     logLevel: env.LOG_LEVEL || (production ? 'info' : 'warn'),
     trustProxy: Number(env.TRUST_PROXY || 0) || 0,
     presenceGraceMs: (env.PRESENCE_GRACE_SECONDS ? Number(env.PRESENCE_GRACE_SECONDS) : 90) * 1000,
+    giphyApiKey: env.GIPHY_API_KEY || null,
+    giphyApiBase: 'https://api.giphy.com',
     ...overrides,
   };
 }

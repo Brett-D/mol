@@ -5,7 +5,8 @@ import { balloons, connected, me, myAway, setMode, users } from '../../state/sto
 import { undoWallpaper, voteWallpaper, wallLook, wallpaperError, wallpaperStyle, wallToast, loadWallpaper } from '../../state/wallpaper.ts';
 import { activeWin, closeWin, focusWin, minimizeWin, openWin, toggleMax, type Win, wins } from '../../state/windows.ts';
 import { ActionMenu, APP_ICON, BuddyIcon, type MenuItem, ui, useLongPress, useOutsideClose, WinCtx } from '../components/common.tsx';
-import { REGISTRY } from '../registry.tsx';
+import { isResizable, REGISTRY } from '../registry.tsx';
+import { GAMES_ICON } from '../games/catalog.ts';
 import { XPWindow } from './XPWindow.tsx';
 
 function openMol() {
@@ -24,6 +25,7 @@ const DESK_ICONS: DeskIconDef[] = [
   { id: 'mol', label: 'MOL Instant Messenger', img: '/app-icons/mol-icon-64.png', open: openMol, about: 'Shortcut to MOL Instant Messenger (Max On Line).' },
   { id: 'readme', label: 'Read Me', img: '/ui/desk-readme.png', open: () => openWin('readme'), about: 'Text Document. How MOL works and keeps your chats private.' },
   { id: 'computer', label: 'My Computer', img: '/ui/desk-computer.png', open: () => openWin('computer'), about: 'System Folder. Your MOL connection and storage.' },
+  { id: 'games', label: 'Games', img: GAMES_ICON, open: () => openWin('games'), about: 'Folder. Games you can play on MOL.' },
   { id: 'recycle', label: 'Recycle Bin', img: '/ui/desk-recycle.png', open: () => openWin('recycle'), about: 'System Folder. Deleted items (it is always empty on MOL).' },
 ];
 
@@ -114,6 +116,13 @@ function StartMenu({ onClose }: { onClose: () => void }) {
               </button>
             </>
           )}
+          <button class="start-item" onClick={go(() => openWin('games'))}>
+            <img src={GAMES_ICON} alt="" />
+            <span>
+              <b>Games</b>
+              <small>Mine Hunt, Patience, MOL Ski...</small>
+            </span>
+          </button>
           <button class="start-item" onClick={go(() => openWin('readme'))}>
             <img src="/ui/desk-readme.png" alt="" />
             <span>
@@ -371,7 +380,7 @@ export function Desktop() {
       items: [
         { label: 'Restore', disabled: !w.min && !w.max, onClick: () => (w.max ? toggleMax(w.id) : focusWin(w.id)) },
         { label: 'Minimize', disabled: w.min || REGISTRY[w.kind].minimizable === false, onClick: () => minimizeWin(w.id) },
-        { label: 'Maximize', disabled: w.max || REGISTRY[w.kind].resizable === false, onClick: () => toggleMax(w.id) },
+        { label: 'Maximize', disabled: w.max || !isResizable(w), onClick: () => toggleMax(w.id) },
         { sep: true },
         { label: 'Close', onClick: () => closeWin(w.id) },
       ],
@@ -445,7 +454,7 @@ export function Desktop() {
           const C = def.component;
           return (
             <WinCtx.Provider value={w} key={w.id}>
-              <XPWindow win={w} title={def.title(w)} icon={def.icon(w)} resizable={def.resizable !== false} minimizable={def.minimizable !== false}>
+              <XPWindow win={w} title={def.title(w)} icon={def.icon(w)} resizable={isResizable(w)} minimizable={def.minimizable !== false}>
                 <C />
               </XPWindow>
             </WinCtx.Provider>

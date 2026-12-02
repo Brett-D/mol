@@ -1,10 +1,14 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { PublicUser } from '@mol/shared/protocol';
-import { FONT_SIZES, type Rich, SMILEYS } from '@mol/shared/rich';
+import { findSmiley, FONT_SIZES, type Rich, SMILEYS, smileyText } from '@mol/shared/rich';
 import { runCss } from '../../lib/editor.ts';
+import { runColors } from '../../lib/contrast.ts';
+import { theme } from '../../lib/theme.ts';
 import { iconUrl, mode } from '../../state/store.ts';
-import { closeWin, type Win } from '../../state/windows.ts';
+import { activeWin, closeWin, phoneTopWin, type Win } from '../../state/windows.ts';
+import { EmojiTab } from './EmojiTab.tsx';
+import '../../styles/emoji.css';
 
 export const WinCtx = createContext<Win | null>(null);
 
@@ -20,6 +24,8 @@ export function useClose(): () => void {
 }
 
 export const isPhone = () => mode.value === 'messenger';
+/** Whether a window is the one in front (the active XP window, or the screen showing on a phone), so it gets the keyboard. */
+export const ownsKeys = (winId: string) => (isPhone() ? phoneTopWin.value?.id === winId : activeWin.value?.id === winId);
 
 export const APP_ICON = '/app-icons/mol-icon-64.png';
 export const ui = (name: string) => `/ui/${name}.png`;
@@ -32,14 +38,16 @@ export function BuddyIcon({ user, class: cls, size }: { user?: PublicUser; class
 
 /** Renders the rich-text AST with Preact elements (never innerHTML). */
 export function RichView({ rich }: { rich: Rich }) {
+  const t = theme.value;
   return (
     <span style={rich.bg ? { backgroundColor: rich.bg } : undefined}>
       {rich.runs.map((r, i) => {
         if (r.smiley) {
-          const s = SMILEYS.find((x) => x.id === r.smiley);
-          return <img key={i} class="smiley" src={`/smileys/${r.smiley}.png`} alt={s?.codes[0] ?? ''} title={s?.name} />;
+          const s = findSmiley(r.smiley);
+          if (!s) return <span key={i}>{smileyText(r.smiley)}</span>;
+          return <img key={i} class="smiley" src={`/smileys/${s.id}.png`} alt={s.codes[0]} title={s.name} />;
         }
-        const style = runCss(r);
+        const style = { ...runCss(r), ...runColors(r, rich.bg, t) };
         if (r.href) {
           return (
             <a key={i} href={r.href} target="_blank" rel="noopener noreferrer nofollow" style={style}>
@@ -180,7 +188,7 @@ export function ActionMenu({
         <div class="ph-sheet" ref={ref} onClick={(e) => e.stopPropagation()}>
           {title && <div class="sheet-title">{title}</div>}
           {items
-            .flatMap((i) => (i.items ? i.items.filter((s) => !s.hidden).map((s) => ({ ...s, label: `: ` })) : [i]))
+            .flatMap((i) => (i.items ? i.items.filter((s) => !s.hidden).map((s) => ({ ...s, label: `${i.label}: ${s.label}` })) : [i]))
             .filter((i) => !i.hidden && !i.sep)
             .map((i, k) => (
               <button
@@ -208,11 +216,15 @@ export function ActionMenu({
   );
 }
 
-/** On phones, pickers close when swiped down. */
+/** On phones, pickers close when swiped down (unless the swipe is scrolling a list back up). */
 function useSwipeDown(onClose: () => void) {
   const start = useRef<number | null>(null);
   return {
-    onTouchStart: (e: TouchEvent) => void (start.current = e.touches[0].clientY),
+    onTouchStart: (e: TouchEvent) => {
+      let el = e.target as HTMLElement | null;
+      while (el && el !== e.currentTarget && !el.scrollTop) el = el.parentElement;
+      start.current = el && el.scrollTop ? null : e.touches[0].clientY;
+    },
     onTouchEnd: (e: TouchEvent) => {
       if (start.current !== null && isPhone() && e.changedTouches[0].clientY - start.current > 60) onClose();
       start.current = null;
@@ -220,24 +232,117 @@ function useSwipeDown(onClose: () => void) {
   };
 }
 
-export function SmileyPicker({ onPick, onClose, style }: { onPick: (id: string) => void; onClose: () => void; style?: Record<string, string> }) {
+/**
+ * Remembers the editor's caret while a picker is open, so a pick still lands
+ * there after the picker's own search box has taken the focus.
+ */
+function useEditorCaret(picker: { current: HTMLElement | null }) {
+  const saved = useRef<Range | null>(null);
+  const save = () => {
+    const sel = document.getSelection();
+    if (!sel?.rangeCount) return;
+    const r = sel.getRangeAt(0);
+    if (!picker.current?.contains(r.startContainer)) saved.current = r.cloneRange();
+  };
+  useEffect(save, []);
+  const restore = () => {
+    const r = saved.current;
+    if (!r) return;
+    const node = r.startContainer;
+    const host = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>('[contenteditable]');
+    if (!host?.isConnected || document.activeElement === host) return;
+    host.focus();
+    const sel = document.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  };
+  return { save, restore };
+}
+
+let lastSmileyTab: 'mol' | 'emoji' = 'mol';
+
+/**
+ * Smiley picker: MOL's pixel smileys, plus a Unicode emoji tab when onEmoji is
+ * given. A popup in XP mode, a compact bottom sheet on phones.
+ */
+export function SmileyPicker({
+  onPick,
+  onEmoji,
+  onClose,
+  style,
+}: {
+  onPick: (id: string) => void;
+  /** Inserts a Unicode emoji (plain text) at the caret. */
+  onEmoji?: (text: string) => void;
+  onClose: () => void;
+  style?: Record<string, string>;
+}) {
   const ref = useOutsideClose(true, onClose);
   const swipe = useSwipeDown(onClose);
+  const caret = useEditorCaret(ref);
+  const [tab, setTab] = useState(onEmoji ? lastSmileyTab : 'mol');
+  const [query, setQuery] = useState('');
+  const show = (t: 'mol' | 'emoji') => {
+    lastSmileyTab = t;
+    setTab(t);
+  };
   return (
-    <div class="picker smileys" ref={ref} style={style} role="dialog" aria-label="Smileys" {...swipe}>
-      {SMILEYS.map((s) => (
-        <button
-          key={s.id}
-          title={`${s.name}  ${s.codes[0]}`}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            onPick(s.id);
-            onClose();
+    <div class={`picker mol-picker${onEmoji ? ' tabbed' : ''}`} ref={ref} style={style} role="dialog" aria-label="Smileys" {...swipe}>
+      {onEmoji && (
+        <div class="tabs picker-tabs" role="tablist" onMouseDown={(e) => (e.target as HTMLElement).closest('button') && e.preventDefault()}>
+          <button role="tab" aria-selected={tab === 'mol'} class={tab === 'mol' ? 'active' : ''} onClick={() => show('mol')}>
+            MOL
+          </button>
+          <button role="tab" aria-selected={tab === 'emoji'} class={tab === 'emoji' ? 'active' : ''} onClick={() => show('emoji')}>
+            Emoji
+          </button>
+          {tab === 'emoji' && (
+            <input
+              class="emoji-search"
+              type="search"
+              placeholder="Search emoji"
+              aria-label="Search emoji"
+              value={query}
+              onInput={(e) => setQuery(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                // Esc clears the search first, then closes the picker.
+                if (e.key === 'Escape' && query) {
+                  e.stopPropagation();
+                  setQuery('');
+                }
+              }}
+            />
+          )}
+        </div>
+      )}
+      {tab === 'mol' ? (
+        <div class="smiley-grid" role={onEmoji ? 'tabpanel' : undefined} data-scroll>
+          {SMILEYS.map((s) => (
+            <button
+              key={s.id}
+              title={`${s.name}  ${s.codes[0]}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                caret.restore();
+                onPick(s.id);
+                onClose();
+              }}
+            >
+              <img src={`/smileys/${s.id}.png`} alt={s.codes[0]} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <EmojiTab
+          query={query}
+          clearQuery={() => setQuery('')}
+          onPick={(text) => {
+            caret.restore();
+            onEmoji?.(text);
+            caret.save();
           }}
-        >
-          <img src={`/smileys/${s.id}.png`} alt={s.codes[0]} />
-        </button>
-      ))}
+        />
+      )}
     </div>
   );
 }

@@ -37,7 +37,13 @@ export function Admin() {
   const [rooms, setRooms] = useState<{ id: string; name: string; members: number; autoJoin: boolean }[]>([]);
   const [list, setList] = useState<AdminUser[]>([]);
   const [inv, setInv] = useState<Invite[]>([]);
-  const [settings, setSettings] = useState<{ signupMode: SignupMode; signupLink: string } | null>(null);
+  const [settings, setSettings] = useState<{
+    signupMode: SignupMode;
+    signupLink: string;
+    gifSearch: boolean;
+    gifSearchAvailable: boolean;
+    gifRating: string;
+  } | null>(null);
   const [stats, setStats] = useState<Record<string, number | string> | null>(null);
   const [msg, setMsg] = useState('');
   const [newInv, setNewInv] = useState({ maxUses: 1, expiresDays: 14, note: '' });
@@ -251,6 +257,37 @@ export function Admin() {
               {(settings.signupMode === 'invite' || settings.signupMode === 'closed') && (
                 <div class="muted" style={{ marginTop: '4px' }}>
                   The link only works when sign-up is set to allow it.
+                </div>
+              )}
+            </fieldset>
+            <fieldset class="group" data-admin="gifs">
+              <legend>GIF search (GIPHY)</legend>
+              {settings.gifSearchAvailable ? (
+                <>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      checked={settings.gifSearch}
+                      onChange={(e) => void act(() => put('/api/admin/settings', { gifSearch: (e.target as HTMLInputElement).checked }), 'Saved.')}
+                    />
+                    Let people search GIPHY from the GIF picker
+                  </label>
+                  <label class="row" style={{ gap: '6px', marginTop: '4px' }}>
+                    Rating
+                    <select value={settings.gifRating} onChange={(e) => void act(() => put('/api/admin/settings', { gifRating: (e.target as HTMLSelectElement).value }), 'Saved.')}>
+                      <option value="g">G</option>
+                      <option value="pg">PG</option>
+                      <option value="pg-13">PG-13</option>
+                      <option value="r">R</option>
+                    </select>
+                  </label>
+                  <div class="muted" style={{ marginTop: '4px' }}>
+                    Search words go to GIPHY (through this server); picked GIFs are sent end-to-end encrypted.
+                  </div>
+                </>
+              ) : (
+                <div class="muted">
+                  Off: the server has no GIPHY API key. Set the <code>GIPHY_API_KEY</code> app setting to turn it on.
                 </div>
               )}
             </fieldset>

@@ -8,6 +8,8 @@ import type { PushService } from './push.ts';
 import { fail, newId, newToken, sha256 } from './util.ts';
 import { SendThrottle, warningOf } from './warn.ts';
 
+import type { LobbyManager } from './games/lobbies.ts';
+
 export interface Ctx {
   db: Db;
   cfg: Config;
@@ -15,6 +17,8 @@ export interface Ctx {
   store: FileStore;
   push: PushService;
   throttle: SendThrottle;
+  /** Public (server-run) games, see docs/games-api.md. */
+  lobbies: LobbyManager;
   log: FastifyBaseLogger;
 }
 

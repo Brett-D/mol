@@ -16,8 +16,13 @@ import { libraryRoutes } from './routes/library.ts';
 import { wallpaperRoutes } from './routes/wallpaper.ts';
 import { soundRoutes } from './routes/sounds.ts';
 import { nameRoutes } from './routes/names.ts';
+import { gifRoutes } from './routes/gifs.ts';
+import { iconRoutes } from './routes/icons.ts';
+import { LobbyManager } from './games/lobbies.ts';
+import { registerPublicGames } from './games/registry.ts';
+import { leaderboardRoutes, saveResults } from './games/scores.ts';
 import { socialRoutes } from './routes/social.ts';
-import type { Ctx } from './session.ts';
+import { type Ctx, requireUser } from './session.ts';
 import { HttpError, newToken } from './util.ts';
 import { SendThrottle } from './warn.ts';
 import { wsRoutes } from './ws.ts';
@@ -55,6 +60,10 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
     store,
     push: createPush(db, cfg.publicUrl, app.log),
     throttle: new SendThrottle(),
+    lobbies: new LobbyManager(hub, (id) => {
+      const u = db.prepare('SELECT screen_name, display_name FROM users WHERE id = ?').get(id) as { screen_name: string; display_name: string | null } | undefined;
+      return u ? u.display_name ?? u.screen_name : 'Someone';
+    }, saveResults(db)),
     log: app.log,
   };
 
@@ -130,6 +139,14 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   wallpaperRoutes(app, ctx);
   soundRoutes(app, ctx);
   nameRoutes(app, ctx);
+  gifRoutes(app, ctx);
+  iconRoutes(app, ctx);
+  registerPublicGames(ctx.lobbies);
+  leaderboardRoutes(app, ctx);
+  app.get('/api/games/public', async (req) => {
+    requireUser(ctx, req);
+    return ctx.lobbies.summary();
+  });
   wsRoutes(app, ctx);
 
   if (fs.existsSync(path.join(cfg.webDist, 'index.html'))) {
@@ -158,6 +175,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   }
 
   app.addHook('onClose', async () => {
+    ctx.lobbies.stopAll();
     hub.closeAll();
   });
 

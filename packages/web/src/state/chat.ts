@@ -13,6 +13,7 @@ import {
 import { fromB64 } from '@mol/shared/b64';
 import { type Content, ContentSchema } from '@mol/shared/content';
 import type {
+  ClientWsMsg,
   Conversation,
   ConvState,
   EpochKeyRow,
@@ -50,6 +51,8 @@ import {
 } from './store.ts';
 import { pinnedSignPk, reconcileUsers, updateVault } from './vault.ts';
 import { handleWallpaperMsg } from './wallpaper.ts';
+import { dispatchRelay, RecentIds, type RelayPayload } from './relay.ts';
+import { handlePgMessage } from './publicGames.ts';
 import { activeWin, findWin, flashWin, openWin, closeKey } from './windows.ts';
 
 const epochKeys = new Map<string, Uint8Array>();
@@ -228,6 +231,53 @@ export async function sendContent(convId: string, content: Content): Promise<voi
         : (e as Error).message;
     upsertMsg(convId, { ...local, pending: false, failed: text });
     throw e;
+  }
+}
+
+const relaySeen = new RecentIds();
+
+/** Sends live game traffic to the conversation's online members (encrypted and signed; never stored). */
+/** When each conversation's send epoch was last checked for live game traffic. */
+const relayEpochChecked = new Map<string, number>();
+const RELAY_EPOCH_CHECK_MS = 20_000;
+/** Epochs a relay frame used that we couldn't open, and when we last tried (so we don't refetch per frame). */
+const relayKeyMisses = new Map<string, number>();
+const RELAY_KEY_RETRY_MS = 5_000;
+
+export async function sendRelay(convId: string, payload: RelayPayload): Promise<void> {
+  // Relay frames aren't checked by the server like messages are, so re-check the send epoch now and then:
+  // if someone joined (or changed keys), a new epoch that covers them gets made.
+  const now = Date.now();
+  if (now - (relayEpochChecked.get(convId) ?? 0) > RELAY_EPOCH_CHECK_MS) {
+    relayEpochChecked.set(convId, now);
+    sendEpoch.delete(convId);
+  }
+  const ep = await ensureSendEpoch(convId);
+  const id = randomId();
+  const wire = encryptMessage({ convId, epochId: ep.id, msgId: id, senderId: me.value!.id }, ep.key, getIdentity().signSk, payload);
+  socket?.send({ t: 'relay', convId, id, epochId: ep.id, ...wire });
+}
+
+async function handleRelay(m: { convId: string; senderId: string; id: string; epochId: string; nonce: string; ct: string; sig: string }) {
+  if (!relaySeen.add(`${m.senderId}:${m.id}`)) return;
+  if (!epochKeys.has(m.epochId)) {
+    // Fetch keys for an unknown epoch at most every few seconds, not for every 10 Hz frame.
+    if (Date.now() - (relayKeyMisses.get(m.epochId) ?? 0) < RELAY_KEY_RETRY_MS) return;
+    await loadKeys(m.convId).catch(() => undefined);
+    if (!epochKeys.has(m.epochId)) {
+      relayKeyMisses.set(m.epochId, Date.now());
+      if (relayKeyMisses.size > 200) relayKeyMisses.delete(relayKeyMisses.keys().next().value!);
+      return;
+    }
+  }
+  const key = epochKeys.get(m.epochId);
+  const sender = users.value.get(m.senderId);
+  if (!key || !sender || blocks.value.has(m.senderId)) return;
+  try {
+    const payload = tryKeys(sender, (pk) => decryptMessage({ convId: m.convId, epochId: m.epochId, msgId: m.id, senderId: m.senderId }, m, key, pk));
+    dispatchRelay(m.convId, m.senderId, payload);
+  } catch {
+    /* forged or not for us */
   }
 }
 
@@ -551,6 +601,17 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
     case 'wallpaper':
       handleWallpaperMsg(msg);
       break;
+    case 'relay':
+      void handleRelay(msg);
+      break;
+    case 'pg-lobby':
+    case 'pg-snap':
+    case 'pg-event':
+    case 'pg-summary':
+    case 'pg-left':
+    case 'pg-error':
+      handlePgMessage(msg);
+      break;
     case 'rate':
       // Our own clock, so a phone whose clock is off still refills correctly.
       sendRate.value = { tokens: msg.tokens, cost: msg.cost, at: Date.now() };
@@ -823,6 +884,11 @@ export function openPendingConversation(): void {
   const id = pendingConv;
   pendingConv = null;
   if (id && conversations.value.has(id)) openConversation(id);
+}
+
+/** Sends a raw WebSocket message (games). Dropped while disconnected. */
+export function sendWs(msg: ClientWsMsg): void {
+  socket?.send(msg);
 }
 
 export function sendStatus(): void {

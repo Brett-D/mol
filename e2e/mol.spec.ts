@@ -229,6 +229,20 @@ test('buddy icon picker: popular page, batch upload with captions, private by de
   await expect(prof.locator('[data-section="My Icons"] .bi-caption')).toHaveText(['Hoot Hoot', 'Surf Buddy']);
   await prof.locator('[data-section="My Icons"] .bi-tile').first().click();
   await expect(prof.locator('.ok').last()).toContainText('Hoot Hoot');
+
+  // Search: partial words, ignoring case, with the matches highlighted; chips filter by category.
+  await prof.getByLabel('Search buddy icons').fill('HOOT');
+  const hits = prof.locator('[data-section="results"] .bi-caption');
+  await expect(hits.filter({ hasText: 'Hoot Hoot' })).toHaveCount(1);
+  await expect(hits.filter({ hasText: 'Kitty Cat' })).toHaveCount(0);
+  await expect(hits.filter({ hasText: 'Hoot Hoot' }).locator('mark')).toHaveText(['Hoot', 'Hoot']);
+  await prof.getByLabel('Search buddy icons').fill('');
+  await expect(prof.locator('[data-section="All Buddy Icons"]')).toBeVisible();
+  await prof.getByRole('tab', { name: 'Animal' }).click();
+  await expect(prof.locator('[data-section="results"] .bi-caption')).toContainText(['Kitty Cat']);
+  await prof.getByRole('tab', { name: 'Mine' }).click();
+  await expect(prof.locator('[data-section="results"] .bi-caption')).toHaveText(['Hoot Hoot', 'Surf Buddy']);
+  await prof.getByRole('tab', { name: 'All' }).click();
   await prof.locator('button.btn', { hasText: 'Close' }).last().click();
 
   // "Only me" icons don't show up for friends.
@@ -709,6 +723,76 @@ test('people can change their display name and everyone sees it live', async () 
   await prof.getByLabel('Display name').fill('Max Admin');
   await prof.getByRole('button', { name: 'Save' }).first().click();
   await expect(prof).toContainText(/changed your name recently|already uses that name/);
+});
+
+test('the Games folder: one-player games and the public lobbies', async () => {
+  await max.getByRole('button', { name: 'Start' }).click();
+  await max.locator('.start-item', { hasText: 'Games' }).click();
+  const folder = win(max, 'games');
+  await expect(folder.locator('[data-open-game=minesweeper]')).toBeVisible();
+  await expect(folder.locator('[data-open-game=ski-open]')).toContainText('Public game lobby');
+  await folder.locator('[data-open-game=calculator]').click();
+  const calc = max.locator('.game-host[data-game=calculator]');
+  await expect(calc).toBeVisible();
+  await calc.locator('.calc-display').click();
+  for (const k of ['1', '2', '+', '3', '0', 'Enter']) await max.keyboard.press(k);
+  await expect(calc.locator('.calc-display')).toContainText('42');
+  await max.locator('.xp-window:has(.game-host[data-game=calculator])').getByLabel('Close').click();
+  await folder.locator('[data-open-game=minesweeper]').click();
+  await expect(max.locator('.game-host[data-game=minesweeper]')).toBeVisible();
+  await max.locator('.xp-window:has(.game-host[data-game=minesweeper])').getByLabel('Close').click();
+  await folder.getByLabel('Close').click();
+});
+
+test('a chat game: the invite card, joining and the shared lobby', async () => {
+  await max.locator('[data-win=info] button.btn', { hasText: 'Close' }).click();
+  const maxIm = await imWindow(max);
+  await maxIm.click({ position: { x: 200, y: 10 } });
+  await maxIm.getByRole('button', { name: /Games/ }).click();
+  await max.locator('.ctx-menu').getByRole('menuitem', { name: 'Hangman', exact: true }).click();
+  const host = max.locator('.game-host[data-game=hangman]');
+  await expect(host).toBeVisible();
+  await expect(maxIm.locator('.game-card')).toContainText('You want to play Hangman');
+
+  await win(bob, 'profile').locator('button.btn', { hasText: 'Close' }).last().click();
+  const bobIm = await imWindow(bob);
+  await bobIm.click({ position: { x: 200, y: 10 } });
+  await expect(bobIm.locator('.game-card')).toContainText('Max Admin wants to play Hangman');
+  await bobIm.locator('.game-card').getByRole('button', { name: 'Join' }).click();
+  const guest = bob.locator('.game-host[data-game=hangman]');
+  await expect(guest).toBeVisible();
+  // Both see each other in the lobby once the encrypted relay says hello.
+  await expect(host.locator('.lobby-player.here')).toHaveCount(2, { timeout: 15_000 });
+  await expect(guest.locator('.lobby-player.here')).toHaveCount(2, { timeout: 15_000 });
+  await expect(host.getByRole('button', { name: /Start \(2 ready\)/ })).toBeEnabled();
+  await expect(maxIm.locator('.transcript')).toContainText('Bobby D joined (Hangman)');
+  await host.getByRole('button', { name: 'Call it off' }).click();
+  await expect(bobIm.locator('.game-card')).toContainText('called off');
+  await expect(guest).toContainText('called off this game');
+  await bob.locator('.xp-window:has(.game-host[data-game=hangman])').getByLabel('Close').click();
+});
+
+test('the GIF picker sends a buddy icon as an animated, encrypted picture', async () => {
+  const maxIm = await imWindow(max);
+  await maxIm.getByTitle('GIFs, buddy icons and shared pictures').click();
+  const picker = max.locator('.picker.gifs');
+  await expect(picker).toBeVisible();
+  await picker.locator('[data-gif-tab=icons]').click();
+  await picker.getByLabel('Search buddy icons').fill('kitty');
+  await picker.locator('[data-icon="b:cat"]').click();
+  await expect(picker).toHaveCount(0);
+  const bobIm = await imWindow(bob);
+  const card = bobIm.locator('.file-card').last();
+  await expect(card).toContainText('Kitty Cat.gif', { timeout: 20_000 });
+  // The GIF wasn't re-encoded: only GIFs are decrypted and shown animated straight from a blob.
+  await expect(card.locator('img.thumb')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 });
+  expect(await card.locator('img.thumb').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  // It's in Recent next time.
+  await maxIm.getByTitle('GIFs, buddy icons and shared pictures').click();
+  await picker.locator('[data-gif-tab=recent]').click();
+  await expect(picker.locator('.gp-grid button')).toHaveCount(1);
+  await max.keyboard.press('Escape');
+  await maxIm.locator('.transcript').click();
 });
 
 test('the server never stored any plaintext', async () => {
