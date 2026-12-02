@@ -31,7 +31,11 @@ if (-not $Yes) {
   if ($answer -ne 'yes') { Write-Host 'Cancelled.'; exit 1 }
 }
 
-az group create --name $ResourceGroup --location $Location -o none
+# Reuse an existing group as-is (its own region doesn't matter; resources take -Location).
+if ((az group exists --name $ResourceGroup) -ne 'true') {
+  az group create --name $ResourceGroup --location $Location -o none
+  if ($LASTEXITCODE) { throw 'Could not create the resource group.' }
+}
 $params = @{
   location = @{ value = $Location }
   publicUrl = @{ value = $PublicUrl }

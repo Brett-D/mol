@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,7 +29,9 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     adminSetupCode: env.ADMIN_SETUP_CODE || null,
     storageAccountUrl: env.STORAGE_ACCOUNT_URL || null,
     // In the bundled build, server.mjs sits next to public/; in dev, use the Vite output.
-    webDist: env.WEB_DIST || (here.endsWith('dist') ? path.join(here, 'public') : path.resolve(here, '../../web/dist')),
+    webDist:
+      env.WEB_DIST ||
+      (fs.existsSync(path.join(here, 'public', 'index.html')) ? path.join(here, 'public') : path.resolve(here, '../../web/dist')),
     secureCookies: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : production,
     production,
     logLevel: env.LOG_LEVEL || (production ? 'info' : 'warn'),
