@@ -28,6 +28,17 @@ export const REPORT_MS = 100;
 /** Ghosts are drawn this far in the past, so there's nearly always a report on each side to blend. */
 export const GHOST_DELAY_MS = 130;
 export const COUNTDOWN_MS = 3000;
+/** Longest believable wait for a server countdown; anything further out is clock skew. */
+export const MAX_LOBBY_WAIT_MS = 30_000;
+
+/**
+ * Local start time from the server's countdown end (server clock). Clocks differ a little, which only
+ * shifts when my run starts (times are my own simulated time); a clearly broken clock counts down from now.
+ */
+export function goFromCountdown(endsAt: number | null | undefined, now: number): number {
+  if (typeof endsAt !== 'number' || !Number.isFinite(endsAt) || endsAt - now > MAX_LOBBY_WAIT_MS) return now + COUNTDOWN_MS;
+  return endsAt;
+}
 /** The host ends a chat match after this long, whoever is still skiing. */
 export const MATCH_CAP_MS = 5 * 60_000;
 /** A skier we haven't heard from for this long can't be the beast's target. */

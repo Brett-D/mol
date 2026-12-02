@@ -22,6 +22,7 @@ import {
   finalRanking,
   fmtTime,
   ghostAt,
+  goFromCountdown,
   latest,
   leaderOf,
   liveOrder,
@@ -582,19 +583,22 @@ function OpenRace() {
   const courseRef = useRef(course);
   const [, tick] = useState(0);
 
+  const adopt = (seed: number, mode: unknown, goAt: number) => {
+    if (courseRef.current?.seed === seed) return;
+    field.current = new Map();
+    const c = { seed, mode: asRaceMode(mode), goAt };
+    courseRef.current = c;
+    setCourse(c);
+  };
+
   // Snapshot: { seed, mode, p: { [userId]: [SkierWire | null, metres, doneScore | null] } }
   const pg = usePublicGame('ski-open', 'public', {
     onSnap: (_tick, snap) => {
       if (!snap || typeof snap !== 'object') return;
       const sn = snap as { seed?: unknown; mode?: unknown; p?: unknown };
       if (typeof sn.seed !== 'number' || !sn.p || typeof sn.p !== 'object') return;
-      if (courseRef.current?.seed !== sn.seed) {
-        field.current = new Map();
-        // Everyone gets the first snapshot of a round at about the same moment: count down 3-2-1 from there.
-        const c = { seed: sn.seed, mode: asRaceMode(sn.mode), goAt: Date.now() + COUNTDOWN_MS };
-        courseRef.current = c;
-        setCourse(c);
-      }
+      // Fallback when the lobby didn't give us the seed: count down 3-2-1 from the round's first snapshot.
+      adopt(sn.seed, sn.mode, Date.now() + COUNTDOWN_MS);
       const now = performance.now();
       for (const [id, v] of Object.entries(sn.p as Record<string, unknown>)) {
         if (id === myId || !Array.isArray(v)) continue;
@@ -605,14 +609,17 @@ function OpenRace() {
   });
   const lobby = pg.lobby;
   const phase = lobby?.phase;
+  const lobbySeed = lobby?.seed;
 
-  // A new round gets a new course.
+  // The course is known from the countdown on, so GO lands on the server's countdown end; waiting = no course.
   useEffect(() => {
-    if (phase === 'waiting' || phase === 'countdown') {
+    if (phase === 'waiting') {
       courseRef.current = null;
       setCourse(null);
+    } else if ((phase === 'countdown' || phase === 'playing') && typeof lobbySeed === 'number') {
+      adopt(lobbySeed, lobby!.mode, phase === 'countdown' ? goFromCountdown(lobby!.countdownEndsAt, Date.now()) : Date.now() + COUNTDOWN_MS);
     }
-  }, [phase, lobby?.round]);
+  }, [phase, lobbySeed]);
 
   // Tick the lobby countdown.
   useEffect(() => {
@@ -627,18 +634,70 @@ function OpenRace() {
   if (!lobby) return <div class="pad ski-open-wait">Joining MOL Ski Open...</div>;
   const mode = asRaceMode(course?.mode ?? lobby.mode);
   const board = <PublicLeaderboard game="ski-open" mode={lobby.mode} refresh={lobby.round} />;
+  const left = lobby.countdownEndsAt ? Math.max(0, Math.ceil((lobby.countdownEndsAt - Date.now()) / 1000)) : null;
 
-  if ((phase === 'playing' || phase === 'results') && course) {
-    const racing = lobby.playing.includes(myId);
+  const lobbyPanel = (
+    <div class="ski-overlay">
+      <div class="ski-panel ski-wide">
+        <div class="ski-title">MOL Ski Open</div>
+        <div class="ski-public">Public game lobby</div>
+        <div class="ski-open-mode">
+          <b>{MODE_NAMES[mode]}</b>
+          <div class="muted">{MODE_HELP[mode]}</div>
+        </div>
+        <div class="ski-open-count">
+          {phase === 'countdown' && left !== null
+            ? `Next round in ${left} s`
+            : phase === 'playing'
+              ? 'A round is under way. Getting the course...'
+              : phase === 'results'
+                ? 'Round over. The next one starts soon.'
+                : `Waiting for skiers (${lobby.members.length}/${lobby.min} to start)`}
+        </div>
+        <div class="ski-cols">
+          <div class="ski-open-members">
+            <b>
+              On the slope ({lobby.members.length}/{lobby.max})
+            </b>
+            <ul>
+              {lobby.members.map((m) => (
+                <li key={m.id} class={m.id === myId ? 'me' : ''}>
+                  {m.id === myId ? `${m.name} (you)` : m.name}
+                </li>
+              ))}
+            </ul>
+            {phase === 'results' && lobby.results && (
+              <>
+                <b>Last round</b>
+                <RankingTable ranking={lobby.results} myId={myId} name={name} />
+              </>
+            )}
+          </div>
+          <div>
+            <b>Best skiers</b>
+            {board}
+          </div>
+        </div>
+        <p class="muted ski-open-tip">{isPhone() ? 'Drag to steer; buttons to turn and jump.' : 'Arrows or mouse to steer, Space to jump.'} Close the window to leave.</p>
+      </div>
+    </div>
+  );
+
+  if (phase !== 'waiting' && course) {
+    // During the countdown, the round's skiers will be the first `max` members (as on the server).
+    const racers = phase === 'countdown' ? lobby.members.slice(0, lobby.max).map((m) => m.id) : lobby.playing;
+    const racing = racers.includes(myId);
+    // The lobby stays up until the last few seconds, then the course shows for 3-2-1-GO.
+    const showLobby = phase === 'countdown' && course.goAt - Date.now() > COUNTDOWN_MS + 500;
     return (
       <RaceView
-        key={`${lobby.round}:${course.seed}`}
+        key={course.seed}
         seed={course.seed}
         mode={course.mode}
         myId={myId}
         goAt={course.goAt}
         racing={racing}
-        racers={lobby.playing}
+        racers={racers}
         field={field.current}
         name={name}
         sendPos={(s, m) => pg.input({ s, m })}
@@ -646,77 +705,31 @@ function OpenRace() {
         frozen={phase === 'results'}
         banner={racing ? undefined : "You'll join the next round"}
         overlay={
-          phase === 'results' && (
-            <div class="ski-overlay">
-              <div class="ski-panel ski-wide">
-                <div class="ski-title">MOL Ski Open · round {lobby.round}</div>
-                <div class="ski-public">Public game lobby</div>
-                <div class="ski-cols">
-                  <div>
-                    <b>This round</b>
-                    <RankingTable ranking={lobby.results ?? []} myId={myId} name={name} />
-                  </div>
-                  <div>
-                    <b>Best skiers</b>
-                    {board}
+          showLobby
+            ? lobbyPanel
+            : phase === 'results' && (
+                <div class="ski-overlay">
+                  <div class="ski-panel ski-wide">
+                    <div class="ski-title">MOL Ski Open · round {lobby.round}</div>
+                    <div class="ski-public">Public game lobby</div>
+                    <div class="ski-cols">
+                      <div>
+                        <b>This round</b>
+                        <RankingTable ranking={lobby.results ?? []} myId={myId} name={name} />
+                      </div>
+                      <div>
+                        <b>Best skiers</b>
+                        {board}
+                      </div>
+                    </div>
+                    <p class="muted">The next round starts in a few seconds.</p>
                   </div>
                 </div>
-                <p class="muted">The next round starts in a few seconds.</p>
-              </div>
-            </div>
-          )
+              )
         }
       />
     );
   }
 
-  const left = lobby.countdownEndsAt ? Math.max(0, Math.ceil((lobby.countdownEndsAt - Date.now()) / 1000)) : null;
-  return (
-    <div class={`ski-root ski-open-lobby${isPhone() ? ' ski-phone' : ''}`}>
-      <div class="ski-overlay">
-        <div class="ski-panel ski-wide">
-          <div class="ski-title">MOL Ski Open</div>
-          <div class="ski-public">Public game lobby</div>
-          <div class="ski-open-mode">
-            <b>{MODE_NAMES[mode]}</b>
-            <div class="muted">{MODE_HELP[mode]}</div>
-          </div>
-          <div class="ski-open-count">
-            {phase === 'countdown' && left !== null
-              ? `Next round in ${left} s`
-              : phase === 'playing'
-                ? 'A round is under way. Getting the course...'
-                : phase === 'results'
-                  ? 'Round over. The next one starts soon.'
-                  : `Waiting for skiers (${lobby.members.length}/${lobby.min} to start)`}
-          </div>
-          <div class="ski-cols">
-            <div class="ski-open-members">
-              <b>
-                On the slope ({lobby.members.length}/{lobby.max})
-              </b>
-              <ul>
-                {lobby.members.map((m) => (
-                  <li key={m.id} class={m.id === myId ? 'me' : ''}>
-                    {m.id === myId ? `${m.name} (you)` : m.name}
-                  </li>
-                ))}
-              </ul>
-              {phase === 'results' && lobby.results && (
-                <>
-                  <b>Last round</b>
-                  <RankingTable ranking={lobby.results} myId={myId} name={name} />
-                </>
-              )}
-            </div>
-            <div>
-              <b>Best skiers</b>
-              {board}
-            </div>
-          </div>
-          <p class="muted ski-open-tip">{isPhone() ? 'Drag to steer; buttons to turn and jump.' : 'Arrows or mouse to steer, Space to jump.'} Close the window to leave.</p>
-        </div>
-      </div>
-    </div>
-  );
+  return <div class={`ski-root ski-open-lobby${isPhone() ? ' ski-phone' : ''}`}>{lobbyPanel}</div>;
 }

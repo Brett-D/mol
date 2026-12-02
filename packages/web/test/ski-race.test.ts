@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { PX_PER_M, RACE_M, STEP_MS, createGame, newSkier, step, type GameState } from '../src/ui/games/ski/engine.ts';
 import {
   BEAST_REST_MS,
+  COUNTDOWN_MS,
   MATCH_CAP_MS,
   RACE_BEAST_M,
   addReport,
   boardRows,
   finalRanking,
   ghostAt,
+  goFromCountdown,
   leaderOf,
   liveOrder,
   markDone,
@@ -124,6 +126,12 @@ describe('MOL Ski Race standings', () => {
 });
 
 describe('MOL Ski Race course', () => {
+  it('starts on the server countdown, unless the clocks are clearly off', () => {
+    expect(goFromCountdown(10_000, 3_000)).toBe(10_000);
+    expect(goFromCountdown(2_000, 3_000)).toBe(2_000);
+    expect(goFromCountdown(10_000_000, 3_000)).toBe(3_000 + COUNTDOWN_MS);
+    expect(goFromCountdown(null, 3_000)).toBe(3_000 + COUNTDOWN_MS);
+  });
   it('has a finish line at the race distance, no beast and no other skiers', () => {
     let s = newRaceGame(5, 'race');
     expect(s.course.finishY).toBe(RACE_M * PX_PER_M);
