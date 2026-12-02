@@ -854,6 +854,19 @@ describe('public game lobbies', () => {
   });
 });
 
+describe('buddy icon picks', () => {
+  it('counts different people first and validates keys', async () => {
+    expect((await alice.req('POST', '/api/icons/pick', { key: 'b:cat' })).status).toBe(200);
+    await alice.req('POST', '/api/icons/pick', { key: 'b:cat' });
+    await alice.req('POST', '/api/icons/pick', { key: 'b:dog' });
+    await bob.req('POST', '/api/icons/pick', { key: 'b:dog' });
+    expect((await bob.req('POST', '/api/icons/pick', { key: '../etc' })).status).toBe(400);
+    const pop = (await carol.req('GET', '/api/icons/popular')).body;
+    expect(pop['b:dog']).toBeGreaterThan(pop['b:cat']);
+    expect(Math.floor(pop['b:cat'])).toBe(1);
+  });
+});
+
 describe('GIF search (GIPHY proxy)', () => {
   it('is off without a key; proxies search with caching, rating and the media host check', async () => {
     expect((await alice.req('GET', '/api/gifs/config')).body).toEqual({ search: false });

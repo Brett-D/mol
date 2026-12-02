@@ -237,6 +237,20 @@ CREATE TABLE IF NOT EXISTS name_changes (
 CREATE INDEX IF NOT EXISTS name_changes_user ON name_changes(user_id, created_at);`);
     },
   },
+  {
+    version: 6,
+    name: 'icon picks',
+    up: (db) => {
+      // Who picked which buddy icon (built-in 'b:<id>' or library 'lib:<id>'), for "Popular" sorting.
+      db.exec(`CREATE TABLE IF NOT EXISTS icon_picks (
+  key TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  n INTEGER NOT NULL DEFAULT 1,
+  last_at INTEGER NOT NULL,
+  PRIMARY KEY (key, user_id)
+);`);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.reduce((v, m) => Math.max(v, m.version), 1);
