@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4fb0ff"/><stop offset="1" stop-color="#cdeaff"/></linearGradient>
+    <linearGradient id="se" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a8fd0"/><stop offset="1" stop-color="#05406e"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sk)"/>
+  <rect y="560" width="1600" height="440" fill="url(#se)"/>
+  <g fill="none" stroke="#bfe6ff" stroke-width="4" opacity="0.6">
+    <path d="M0 640 q 40 -14 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0 t 80 0"/>
+    <path d="M0 760 q 50 -16 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0 t 100 0"/>
+  </g>
+  <path d="M1100 560 C 1180 500, 1260 500, 1340 560 Z" fill="#3d7a3a"/>
+  <rect x="1215" y="430" width="10" height="110" fill="#7a4a1a"/>
+  <path d="M1220 440 C 1180 420, 1150 440, 1130 470 M1220 440 C 1260 410, 1300 430, 1310 460 M1220 440 C 1210 400, 1230 380, 1260 380" stroke="#2f8a2a" stroke-width="16" fill="none" stroke-linecap="round"/>
+</svg>

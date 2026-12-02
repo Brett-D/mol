@@ -1,0 +1,14 @@
+node_modules/
+dist/
+packages/desktop/app/
+packages/desktop/release/
+.data/
+*.db
+*.db-journal
+test-results/
+playwright-report/
+.env
+*.log
+.vite/
+deploy/
+mol.zip

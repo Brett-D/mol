@@ -1,0 +1,603 @@
+/* MOL Messenger mode: the same XP skin, sized for fingers. */
+.phone {
+  --tab-h: 58px;
+  position: fixed;
+  inset: 0;
+  top: var(--vvt, 0px);
+  bottom: auto;
+  display: flex;
+  flex-direction: column;
+  height: var(--vvh, 100dvh);
+  background: var(--xp-face);
+  font-size: 15px;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.ph-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 58px;
+  padding: env(safe-area-inset-top) 8px 0;
+  background: var(--xp-title-active);
+  color: #fff;
+  font-weight: bold;
+  font-size: 17px;
+  text-shadow: 1px 1px #0f1089;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  z-index: 3;
+}
+.ph-bar .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ph-bar .title img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  border-radius: 3px;
+  background: #fff;
+  object-fit: cover;
+}
+.ph-bar .title small {
+  display: block;
+  font-size: 12px;
+  font-weight: normal;
+  opacity: 0.9;
+}
+.ph-icon-btn {
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  background: radial-gradient(circle at 70% 75%, #2d6cf0 0%, #3a80f3 30%, #6aa2ff 70%, #92bfff 100%);
+  color: #fff;
+  font-size: 20px;
+  font-weight: bold;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.ph-icon-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: #fff;
+}
+.ph-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+.ph-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--xp-face);
+  animation: slidein 0.18s ease-out;
+}
+@keyframes slidein {
+  from {
+    transform: translateX(30%);
+    opacity: 0.4;
+  }
+}
+.ph-tabs {
+  flex: none;
+  display: flex;
+  height: calc(var(--tab-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: linear-gradient(180deg, #3165c4 0%, #3682e5 8%, #2663da 20%, #2157d6 45%, #245ddb 70%, #1d4ec0 100%);
+  border-top: 1px solid #0b2f8a;
+}
+.ph-tabs button {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: #e6eeff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 12px;
+  position: relative;
+  cursor: pointer;
+}
+.ph-tabs button img {
+  width: 26px;
+  height: 26px;
+}
+.ph-tabs button.active {
+  color: #fff;
+  font-weight: bold;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 3px #ffc83c;
+}
+.badge {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #e8261c;
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  border: 1px solid #fff;
+}
+
+/* Bigger touch targets for everything inside Messenger mode */
+.phone .btn {
+  min-height: 44px;
+  font-size: 15px;
+  padding: 6px 16px;
+  border-radius: 5px;
+}
+.phone .input,
+.phone select.input,
+.phone textarea.input {
+  min-height: 44px;
+  font-size: 16px;
+  padding: 8px 10px;
+  border-radius: 4px;
+}
+.phone label.check {
+  min-height: 44px;
+  font-size: 15px;
+}
+.phone label.check input {
+  width: 22px;
+  height: 22px;
+}
+.phone .menubar {
+  display: none;
+}
+.phone .tree .grp {
+  min-height: 44px;
+  font-size: 15px;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #f4f3ee, #e3e1d6);
+  border-bottom: 1px solid #cfccbd;
+}
+.phone .tree .buddy {
+  min-height: 56px;
+  padding: 6px 12px 6px 16px;
+  gap: 10px;
+  font-size: 16px;
+  border-bottom: 1px solid #ecebe4;
+}
+.phone .tree .buddy .bi {
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+}
+.phone .tree {
+  background: #fff;
+  padding: 0;
+}
+.phone .bl-banner {
+  display: none;
+}
+.phone .bl-buttons {
+  display: none;
+}
+.phone .tabs button {
+  min-height: 40px;
+  font-size: 14px;
+  flex: 1;
+}
+.phone .tab-panel {
+  margin: 0;
+  border-left: 0;
+  border-right: 0;
+}
+.phone .list .item {
+  min-height: 56px;
+  font-size: 16px;
+  padding: 8px 12px;
+}
+.phone .pad {
+  padding: 14px;
+}
+.phone .field > span {
+  font-size: 14px;
+}
+
+/* IM in Messenger mode */
+.phone .im {
+  padding: 0;
+}
+.phone .im-top {
+  padding: 0;
+}
+.phone .icon-pane {
+  display: none;
+}
+.phone .transcript {
+  border: 0;
+  font-size: 16px;
+  padding: 8px 10px;
+}
+.phone .transcript .who {
+  font-size: 16px;
+}
+.phone .split {
+  display: none;
+}
+.phone .im-bottom {
+  height: auto;
+  /* Measured against the visible area, which shrinks when the keyboard opens. */
+  max-height: calc(var(--vvh, 100dvh) * 0.35);
+  border-top: 1px solid #aca899;
+  background: var(--xp-face);
+  padding: 6px;
+  gap: 6px;
+  align-items: flex-end;
+}
+.phone .compose {
+  border-radius: 6px;
+  min-height: 46px;
+}
+.phone .editor {
+  font-size: 16px;
+  min-height: 44px;
+  max-height: calc(var(--vvh, 100dvh) * 0.22);
+  padding: 10px;
+}
+.phone .fbtn {
+  min-width: 40px;
+  height: 40px;
+}
+.phone .fbtn img {
+  width: 24px;
+  height: 24px;
+}
+.phone .fmtbar {
+  gap: 4px;
+  padding: 4px;
+}
+.phone .im-buttons {
+  display: none;
+}
+.ph-send {
+  flex: none;
+  width: 56px;
+  height: 46px;
+  border: 1px solid #003c74;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff 0%, #ecebe6 86%, #d6d0c5 100%);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ph-send img {
+  width: 30px;
+  height: 30px;
+}
+.ph-attach {
+  flex: none;
+  width: 44px;
+  height: 46px;
+  border: 1px solid #aca899;
+  border-radius: 6px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: bold;
+  cursor: pointer;
+}
+.ph-attach img {
+  width: 24px;
+  height: 24px;
+}
+.phone .room {
+  flex-direction: column;
+  padding: 0;
+}
+.phone .room-side {
+  display: none;
+}
+.phone .typing-line {
+  font-size: 13px;
+  padding: 2px 10px;
+  background: #fff;
+}
+.phone .banner-warn {
+  margin: 0;
+}
+.phone .picker {
+  /* A compact sheet just above the message box (and the keyboard), never a near-empty full screen. */
+  position: absolute;
+  top: auto !important;
+  right: 0 !important;
+  left: 0 !important;
+  bottom: calc(100% + 4px);
+  max-height: calc(var(--vvh, 100dvh) * 0.4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+  border-radius: 10px;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.25);
+  padding: 6px;
+}
+.phone .picker.smileys {
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+}
+.phone .picker.smileys button {
+  width: auto;
+  height: 44px;
+}
+.phone .picker.smileys img {
+  width: 28px;
+  height: 28px;
+}
+.phone .picker.colors {
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+}
+.phone .picker.colors button {
+  width: auto;
+  height: 36px;
+}
+
+.ph-chats .item .when {
+  font-size: 12px;
+  color: #777;
+}
+.ph-chats .item .unread {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e8261c;
+}
+.ph-me {
+  overflow: auto;
+}
+.ph-me .card {
+  margin: 12px;
+  background: #fff;
+  border: 1px solid #c8c5b5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ph-me .card > button,
+.ph-me .card > a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid #ecebe4;
+  background: none;
+  font-size: 16px;
+  text-align: left;
+  color: #000;
+  cursor: pointer;
+  text-decoration: none;
+}
+.ph-me .card > button:last-child {
+  border-bottom: 0;
+}
+.ph-me .card img {
+  width: 28px;
+  height: 28px;
+}
+.ph-me .who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+}
+.ph-me .who img {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+  border-radius: 6px;
+  border: 1px solid #aca899;
+  background: #fff;
+  object-fit: contain;
+}
+.ph-me .who b {
+  font-size: 20px;
+}
+.ph-toasts {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  top: calc(env(safe-area-inset-top) + 58px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ph-toasts .balloon {
+  max-width: none;
+  font-size: 15px;
+  padding: 12px 34px 12px 12px;
+}
+.ph-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 70;
+  display: flex;
+  align-items: flex-end;
+}
+.ph-sheet {
+  width: 100%;
+  background: #fff;
+  border-radius: 12px 12px 0 0;
+  padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+  max-height: 80dvh;
+  overflow: auto;
+}
+.ph-sheet button {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-bottom: 1px solid #eee;
+  background: none;
+  font-size: 17px;
+  text-align: left;
+  padding: 0 18px;
+  cursor: pointer;
+}
+.ph-sheet button.danger {
+  color: #c00;
+}
+.ph-sheet .sheet-title {
+  padding: 10px 18px;
+  color: #666;
+  font-size: 13px;
+}
+
+/* Buddy icons next to messages (phone, and chat rooms in XP mode) */
+.transcript .line.with-icon {
+  display: block;
+}
+.transcript .msg-icon {
+  width: 32px;
+  height: 32px;
+  vertical-align: -10px;
+  margin-right: 5px;
+  border: 1px solid #ccc;
+  background: #fff;
+  object-fit: contain;
+}
+.phone .transcript .msg-icon {
+  width: 40px;
+  height: 40px;
+  vertical-align: -13px;
+  border-radius: 3px;
+}
+.room-strip {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 6px 8px;
+  background: #f4f3ee;
+  border-bottom: 1px solid #cfccbd;
+}
+.room-strip-person {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 64px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  cursor: pointer;
+}
+.room-strip-person img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  border-radius: 4px;
+  border: 1px solid #aca899;
+  background: #fff;
+  object-fit: contain;
+}
+.room-strip-person span {
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-actions {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  background: var(--xp-face);
+  border-bottom: 1px solid #cfccbd;
+}
+.ph-actions button {
+  flex: 1;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid #aca899;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff, #ebe9e0);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ph-actions img {
+  width: 24px;
+  height: 24px;
+}
+/* Phone formatting bar: every XP toolbar button, sized for thumbs and wrapped */
+.phone .fmtbar {
+  flex-wrap: wrap;
+}
+
+/* Scrolling on phones: every scroller takes vertical drags itself, keeps its momentum, doesn't drag the
+   whole app along at its ends, and the flex wrappers above it can shrink so it gets a real height. */
+.phone .transcript,
+.phone .tree,
+.phone .list,
+.phone .tab-panel,
+.phone .scroll,
+.ph-me {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.phone .im-top,
+.phone .room-main,
+.phone .im,
+.phone .room {
+  min-height: 0;
+}
+html.phone-mode,
+html.phone-mode body {
+  overscroll-behavior: none;
+}
+/* With the keyboard open there's no room for the tab bar; the chat and message box get the space. */
+html.kb-open .phone .ph-tabs {
+  display: none;
+}
+
+/* Picture viewer fills the phone screen on black. */
+.phone [data-win=picture] {
+  background: #000;
+}
+.phone .pic-viewer {
+  background: #000;
+}
+.phone .pic-top {
+  background: rgba(20, 20, 20, 0.92);
+  color: #fff;
+  border-bottom: 0;
+  padding-left: max(6px, env(safe-area-inset-left));
+}
+.phone .pic-top .muted {
+  color: #bbb;
+}
