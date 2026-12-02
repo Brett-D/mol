@@ -16,10 +16,12 @@ export interface BotBrain {
   lastY: number;
   useToggle: boolean;
   skill: number;
+  /** Which tile the current path leads to. */
+  pathTo: number;
 }
 
 export function newBrain(rand: () => number, skill = 0.5): BotBrain {
-  return { goal: null, path: [], strafe: 1, strafeT: 0, aimErr: 0.3, aimPhase: rand() * 6, seq: 0, stuckT: 0, lastX: 0, lastY: 0, useToggle: false, skill };
+  return { goal: null, path: [], strafe: 1, strafeT: 0, aimErr: 0.3, aimPhase: rand() * 6, seq: 0, stuckT: 0, lastX: 0, lastY: 0, useToggle: false, skill, pathTo: -1 };
 }
 
 function bfsPath(w: World, from: Pt, to: Pt): Pt[] {
@@ -121,6 +123,7 @@ export function botCmds(w: World, p: Player, b: BotBrain, n: number): Cmd[] {
     if (b.stuckT > 0.6) {
       buttons |= BTN_JUMP;
       b.goal = null;
+      b.pathTo = -1;
       b.stuckT = 0;
     }
     const target = findTarget(w, p);
@@ -154,7 +157,7 @@ export function botCmds(w: World, p: Player, b: BotBrain, n: number): Cmd[] {
       b.aimErr = Math.min(0.35, b.aimErr + dt * 0.5);
       if (!b.goal || Math.hypot(b.goal.x - p.x, b.goal.y - p.y) < 0.6) {
         b.goal = pickGoal(w, p, rand);
-        b.path = b.goal ? bfsPath(w, p, b.goal) : [];
+        b.pathTo = -1;
       }
       moveTo = b.goal;
       // Tip the showroom performers now and then.
@@ -164,7 +167,12 @@ export function botCmds(w: World, p: Player, b: BotBrain, n: number): Cmd[] {
       }
     }
     if (moveTo) {
-      if (moveTo !== b.goal) b.path = [];
+      // Path to whatever we're heading for (a pickup, the Bachelor, or a buddy to revive), recomputed when it moves to another tile.
+      const tile = Math.floor(moveTo.y) * w.map.w + Math.floor(moveTo.x);
+      if (tile !== b.pathTo) {
+        b.path = bfsPath(w, p, moveTo);
+        b.pathTo = tile;
+      }
       while (b.path.length && Math.hypot(b.path[0].x - p.x, b.path[0].y - p.y) < 0.4) b.path.shift();
       const wp = b.path[0] ?? moveTo;
       const want = Math.atan2(wp.y - p.y, wp.x - p.x);

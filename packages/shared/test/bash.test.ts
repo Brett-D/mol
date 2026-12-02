@@ -407,6 +407,23 @@ describe('BashGame (the public-game instance)', () => {
     expect(JSON.stringify(snap).length).toBeLessThan(8000);
   });
 
+  it('bots go around walls to revive a downed buddy', () => {
+    const g = new BashGame(cfg({ mode: 'survival' }), 3);
+    g.addBot();
+    g.addBot();
+    const [a, b] = [...g.world.players.values()];
+    g.world.surv!.t = 1e9;
+    // a is down in the bedroom; b starts in the living room, through a doorway.
+    a.x = 3.5;
+    a.y = 5.5;
+    a.fx.protect = 0;
+    g.world.hurtPlayer(a, 500, null, -1);
+    b.x = 14.5;
+    b.y = 6.5;
+    for (let i = 0; i < 20 * 30 && a.st !== 'alive'; i++) g.tick();
+    expect(a.st).toBe('alive');
+  });
+
   it('bots survive a few waves of Survival', () => {
     const g = new BashGame(cfg({ mode: 'survival' }), 5);
     for (let i = 0; i < 4; i++) g.addBot();
