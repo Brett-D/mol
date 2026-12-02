@@ -6,6 +6,8 @@ import type { PgInstance, PgModule, PgRanking } from './types.ts';
 const RESULTS_MS = 8_000;
 /** Inputs per connection per second (bursts above this are dropped). */
 const INPUTS_PER_SEC = 60;
+/** Most ticks run in one timer wake-up to catch up; further behind than that, the game just slows. */
+const MAX_CATCHUP = 5;
 
 type Send = (userId: string, msg: ServerWsMsg) => void;
 /** A public round finished with a ranking (for leaderboards). */
@@ -24,6 +26,7 @@ class Lobby {
   private loop: ReturnType<typeof setInterval> | null = null;
   private tickNo = 0;
   private roundStarted = 0;
+  private loopStart = 0;
   private inputBudget = new Map<string, { n: number; at: number }>();
 
   constructor(
@@ -147,8 +150,17 @@ class Lobby {
     );
     this.phase = 'playing';
     this.announce();
-    this.loop = setInterval(() => this.step(), 1000 / this.mod.tickHz);
+    // Timers are coarse (about 16 ms on Windows) and drift, so wake twice a tick and run the ticks that are due.
+    this.loopStart = performance.now();
+    this.loop = setInterval(() => this.catchUp(), 500 / this.mod.tickHz);
     this.loop.unref?.();
+  }
+
+  private catchUp() {
+    const period = 1000 / this.mod.tickHz;
+    const due = Math.floor((performance.now() - this.loopStart) / period);
+    for (let n = 0; n < MAX_CATCHUP && this.phase === 'playing' && this.tickNo < due; n++) this.step();
+    if (this.phase === 'playing' && this.tickNo < due) this.loopStart = performance.now() - this.tickNo * period;
   }
 
   /** One simulation tick (also called directly by tests). */

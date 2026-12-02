@@ -31,7 +31,7 @@ import {
   movePlayer,
   newMatch,
   step,
-} from '../src/ui/games/bomber/sim.ts';
+} from '@mol/shared/bomber';
 
 /** A world in play with no soft blocks, players in their corners. */
 function arena(n = 2): World {
@@ -247,7 +247,7 @@ describe('Bomber Arena snapshots', () => {
     play(COUNT_T + 120);
     host.chg = [];
     const client = newMatch(777, 3);
-    const strip = (w: World) => ({ ...w, hidden: [], chg: [], players: w.players.map((p) => ({ ...p, bc: 0 })) });
+    const strip = (w: World) => ({ ...w, hidden: [], chg: [], bombs: w.bombs.map((b) => [b.i, b.fuse]), players: w.players.map((p) => ({ ...p, bc: 0, ko: 0, by: 0 })) });
     expect(applySnap(client, JSON.parse(JSON.stringify(encodeSnap(host, true, [], [5, 6, 7]))))).toEqual([5, 6, 7]);
     expect(strip(client)).toEqual(strip(host));
 

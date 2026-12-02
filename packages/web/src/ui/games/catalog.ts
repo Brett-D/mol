@@ -118,6 +118,15 @@ export const GAMES: GameDef[] = [
     load: () => import('./Bomber.tsx'),
     multi: { min: 2, max: 4 },
   },
+  {
+    id: 'bomber-royale',
+    name: 'Bomber Royale',
+    blurb: 'Up to 20 bombers in one big arena that keeps shrinking. Last one standing wins.',
+    icon: svg('<rect width="32" height="32" fill="#545a78"/><rect x="3" y="3" width="26" height="26" fill="#3a7d3a"/><rect x="5" y="24" width="3" height="3" fill="#e8483a"/><rect x="24" y="24" width="3" height="3" fill="#3a7ee8"/><rect x="24" y="5" width="3" height="3" fill="#eef0f4"/><rect x="5" y="15" width="3" height="3" fill="#9a52dc"/><circle cx="16" cy="19" r="7" fill="#111"/><circle cx="13.5" cy="16.5" r="1.8" fill="#555"/><rect x="18" y="9" width="2" height="5" fill="#777"/><circle cx="20.5" cy="8" r="2" fill="#ffb000"/><path d="M5 11l1.5-6 2.5 3 2.5-4 2.5 4 2.5-3 1.5 6z" fill="#ffd23f" stroke="#8a6400" stroke-width=".7"/>'),
+    size: [760, 620],
+    load: () => import('./BomberRoyale.tsx'),
+    public: true,
+  },
 ];
 
 /** Games for the Games folder: one-player games and public lobbies (other multiplayer games start from a chat). */

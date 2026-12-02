@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { Db } from '../db.ts';
+import { type Db, tx } from '../db.ts';
 import { type Ctx, requireUser } from '../session.ts';
 import type { OnResults } from './lobbies.ts';
 
@@ -15,10 +15,13 @@ export function saveResults(db: Db): OnResults {
     const ins = db.prepare(
       'INSERT INTO game_scores (game, mode, round, user_id, place, players, score, value, at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)',
     );
-    ranking.forEach((r, i) => {
-      const value = typeof r.value === 'number' && Number.isFinite(r.value) ? r.value : null;
-      ins.run(game, mode, round, r.id, i + 1, ranking.length, r.score.slice(0, 64), value, at, r.id);
-    });
+    // One transaction: one disk sync for the whole ranking, not one per player.
+    tx(db, () =>
+      ranking.forEach((r, i) => {
+        const value = typeof r.value === 'number' && Number.isFinite(r.value) ? r.value : null;
+        ins.run(game, mode, round, r.id, i + 1, ranking.length, r.score.slice(0, 64), value, at, r.id);
+      }),
+    );
   };
 }
 

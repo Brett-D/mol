@@ -2,7 +2,7 @@
  * Bomber Arena's pixel art: all original, drawn in code on tiny canvases (16x16 per tile) that are
  * cached and scaled up with nearest-neighbour sampling.
  */
-import { F_CENTER, I_BOMB, I_FIRE, I_SPEED, T_PILLAR, T_SOFT, T_WALL, dirBit } from './sim.ts';
+import { F_CENTER, I_BOMB, I_FIRE, I_SPEED, T_PILLAR, T_SOFT, T_WALL, dirBit } from '@mol/shared/bomber';
 
 export const TILE = 16;
 
@@ -19,6 +19,13 @@ export const COLOURS: PlayerColour[] = [
   { name: 'Blue', main: '#3a7ee8', dark: '#1d4aa0', light: '#a3c8ff' },
   { name: 'White', main: '#eef0f4', dark: '#9aa3b2', light: '#ffffff' },
   { name: 'Purple', main: '#9a52dc', dark: '#5e2c94', light: '#d8b0ff' },
+  // Bomber Royale's crowd gets more suits.
+  { name: 'Green', main: '#3fb04a', dark: '#1f6e2a', light: '#a6f0a0' },
+  { name: 'Orange', main: '#f08a1c', dark: '#a0520a', light: '#ffc98a' },
+  { name: 'Yellow', main: '#f2d02a', dark: '#a08410', light: '#fff3a0' },
+  { name: 'Cyan', main: '#2ac4d0', dark: '#137a84', light: '#a6f2f8' },
+  { name: 'Pink', main: '#f06aa8', dark: '#a0306a', light: '#ffc0dc' },
+  { name: 'Black', main: '#4a4a58', dark: '#22222c', light: '#9090a4' },
 ];
 
 type Ctx = CanvasRenderingContext2D;
@@ -299,7 +306,7 @@ const mirror = (rows: string[]) => rows.map((r) => [...r].reverse().join(''));
  */
 export function playerSprite(slot: number, face: number, frame: number, flash = false): HTMLCanvasElement {
   const f = ((frame % 3) + 3) % 3;
-  return sprite(`p${slot}.${face}.${f}.${+flash}`, (g) => {
+  return sprite(`p${slot % COLOURS.length}.${face}.${f}.${+flash}`, (g) => {
     const col = COLOURS[slot % COLOURS.length];
     const side = face === 2 || face === 4;
     let rows = [...(face === 1 ? BACK : side ? SIDE : FRONT), ...(side ? FEET_SIDE : FEET_FRONT)[f], '................'];

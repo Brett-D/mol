@@ -1,21 +1,24 @@
 import './bomber/bomber.css';
+import * as S from '@mol/shared/bomber';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RelayPayload } from '../../state/relay.ts';
 import { userName, users } from '../../state/store.ts';
-import { activeWin, closeWin } from '../../state/windows.ts';
+import { closeWin } from '../../state/windows.ts';
 import { BuddyIcon, isPhone, useWin } from '../components/common.tsx';
-import * as S from './bomber/sim.ts';
-import { COLOURS, TILE, blockSprite, bombSprite, flameSprite, floorSprite, itemIconUrl, itemSprite, playerSprite } from './bomber/sprites.ts';
+import { Pad, Stats, TouchPad, useFrames, usePadKeys } from './bomber/controls.tsx';
+import { drawWorld } from './bomber/draw.ts';
+import { Follower, Looks, type Pos, type Pt } from './bomber/follow.ts';
+import { COLOURS, TILE } from './bomber/sprites.ts';
 import { GONE_MS, Lobby, type MatchRoom, useMatchRoom } from './lobby.tsx';
 import type { Match } from './match.ts';
 
 /**
  * Bomber Arena: 2-4 players in a maze of crates, dropping bombs. The host runs the simulation
- * (bomber/sim.ts) and broadcasts snapshots; everyone else sends inputs, predicts their own movement
- * and draws the others slightly in the past, interpolated.
+ * (@mol/shared/bomber) and broadcasts snapshots; everyone else sends inputs, predicts their own
+ * movement and draws the others slightly in the past, interpolated (bomber/follow.ts).
  *
  * Relay messages: 'in' (player → host: t local tick, d direction, b bomb presses, i instance),
- * 'snap' (host → players: see sim.ts Snap), 'sync?' (asks the host for a full state), 'bye' (window closed).
+ * 'snap' (host → players: see Snap in the sim), 'sync?' (asks the host for a full state), 'bye' (window closed).
  */
 
 /** Players silent this long are out of the match. */
@@ -23,54 +26,27 @@ const OUT_MS = 30_000;
 /** Snapshot every 2 ticks (10 Hz), a full state every 2 s. */
 const SNAP_EVERY = 2;
 const FULL_MS = 2_000;
-const KEEPALIVE_MS = 500;
-/** Other players are drawn this many ticks (~100 ms) behind the host, interpolated. */
-const INTERP_TICKS = 2;
 const ARENA_W = S.W * TILE;
 const ARENA_H = S.H * TILE;
-
-const KEY_DIRS: Record<string, number> = {
-  ArrowUp: 1,
-  KeyW: 1,
-  ArrowRight: 2,
-  KeyD: 2,
-  ArrowDown: 3,
-  KeyS: 3,
-  ArrowLeft: 4,
-  KeyA: 4,
-};
-const BOMB_KEYS = new Set(['Space', 'KeyX']);
 
 const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : lo);
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const nameOf = (id: string, mine: boolean) => (mine ? 'You' : userName(id));
 
-interface Pt {
-  x: number;
-  y: number;
-}
-
 class Engine {
   ids: string[];
-  me: number;
   readonly host: boolean;
   room: MatchRoom;
-  w: S.World;
-
-  /** Held direction keys (latest last), the touch D-pad and bomb presses so far. */
-  keys: number[] = [];
-  touch = 0;
-  presses = 0;
+  readonly pad = new Pad();
 
   private timer = 0;
   private tickAt = 0;
   private lastSnapTick = -SNAP_EVERY;
-  deathAt: number[] = [];
-  private wasAlive: boolean[] = [];
-  private anim: { x: number; y: number; at: number }[] = [];
-  private frameAt = 0;
 
   // Host
+  private hw: S.World;
+  private hme: number;
+  private looks = new Looks();
   private inputs: (S.Input | undefined)[] = [];
   private acks: number[] = [];
   private pendAck: (number | null)[] = [];
@@ -84,31 +60,39 @@ class Engine {
   private finished = false;
 
   // Players
-  synced = false;
+  private f: Follower | null = null;
   hostLeft = false;
-  lastSnapAt: number;
-  private lastSnapT = -1;
   private lastSyncAsk = -Infinity;
-  private buf: { t: number; p: Pt[] }[] = [];
-  private base = 0;
-  private baseSet = false;
-  private lt = 0;
-  private hist = new Map<number, { d: number; x: number; y: number }>();
-  pred: S.Player | null = null;
-  private off: Pt = { x: 0, y: 0 };
-  private sentD = -1;
-  private sentB = 0;
-  private lastSent = -Infinity;
   private readonly instance = Math.floor(Math.random() * 1e9);
 
   constructor(match: Match, myId: string, room: MatchRoom) {
     this.room = room;
     this.host = match.host === myId;
     this.ids = match.players.slice(0, 4);
-    this.me = this.ids.indexOf(myId);
-    this.w = S.newMatch(match.seed, this.ids.length);
-    this.lastSnapAt = performance.now();
+    this.hme = this.ids.indexOf(myId);
+    this.hw = S.newMatch(match.seed, this.ids.length);
+    if (!this.host) this.f = new Follower(this.hw, this.hme, performance.now());
     this.resetPlayers();
+  }
+
+  get w(): S.World {
+    return this.f ? this.f.w : this.hw;
+  }
+
+  get me(): number {
+    return this.f ? this.f.me : this.hme;
+  }
+
+  get synced(): boolean {
+    return this.f ? this.f.synced : true;
+  }
+
+  get lastSnapAt(): number {
+    return this.f ? this.f.lastSnapAt : performance.now();
+  }
+
+  get deathAt(): number[] {
+    return this.f ? this.f.looks.deathAt : this.looks.deathAt;
   }
 
   private resetPlayers(): void {
@@ -120,10 +104,8 @@ class Engine {
     this.inst = Array(n).fill(-1);
     this.lastHeard = Array(n).fill(now);
     this.gone = Array(n).fill(false);
-    this.deathAt = Array(n).fill(-Infinity);
-    this.wasAlive = this.w.players.map((p) => p.alive);
-    this.prev = this.w.players.map((p) => ({ x: p.x, y: p.y }));
-    this.anim = [];
+    this.prev = this.hw.players.map((p) => ({ x: p.x, y: p.y }));
+    this.looks.reset(this.hw);
   }
 
   start(): void {
@@ -135,14 +117,6 @@ class Engine {
   stop(): void {
     clearInterval(this.timer);
     this.room.send('bye');
-  }
-
-  dir(): number {
-    return this.touch || this.keys[this.keys.length - 1] || 0;
-  }
-
-  bomb(): void {
-    this.presses++;
   }
 
   private pump(): void {
@@ -159,7 +133,7 @@ class Engine {
       else this.playerTick(now);
     }
     if (this.host) {
-      if (this.w.tick - this.lastSnapTick >= SNAP_EVERY) this.sendSnap(now);
+      if (this.hw.tick - this.lastSnapTick >= SNAP_EVERY) this.sendSnap(now);
     } else {
       if (!this.synced && now - this.lastSyncAsk > 1500) this.askSync(now);
       if (now - this.lastSnapAt > GONE_MS) this.hostLeft = true;
@@ -169,12 +143,12 @@ class Engine {
   /* ---------- Host ---------- */
 
   private hostTick(now: number): void {
-    const w = this.w;
+    const w = this.hw;
     if (w.tick % 10 === 0) this.checkPresence(now);
     this.prev = w.players.map((p) => ({ x: p.x, y: p.y }));
-    if (this.me >= 0) this.inputs[this.me] = { d: this.dir(), b: this.presses };
+    if (this.hme >= 0) this.inputs[this.hme] = { d: this.pad.dir(), b: this.pad.presses };
     this.ids.forEach((_, i) => {
-      if (i === this.me) return;
+      if (i === this.hme) return;
       const a = this.pendAck[i];
       if (a !== null) {
         this.acks[i] = a;
@@ -190,42 +164,42 @@ class Engine {
     }
     for (const i of w.chg) this.changed.add(i);
     w.chg = [];
-    this.noteDeaths(now);
+    this.looks.note(w, now);
     if (w.phase === S.PH_DONE && !this.finished) this.finish();
   }
 
   /** Marks quiet players as away (they stand still) and, after a while, out of the match. */
   private checkPresence(now: number): void {
     this.ids.forEach((id, i) => {
-      const p = this.w.players[i];
-      if (i === this.me || p.out) return;
+      const p = this.hw.players[i];
+      if (i === this.hme || p.out) return;
       const here = !this.gone[i] && this.room.here.has(id);
       const quiet = now - this.lastHeard[i];
       p.dc = !here && quiet > GONE_MS;
-      if (p.dc && quiet > OUT_MS) S.setOut(this.w, i);
+      if (p.dc && quiet > OUT_MS) S.setOut(this.hw, i);
     });
   }
 
   private sendSnap(now: number): void {
     const full = this.needFull || now - this.lastFull >= FULL_MS;
-    const s = S.encodeSnap(this.w, full, this.changed, this.acks);
+    const s = S.encodeSnap(this.hw, full, this.changed, this.acks);
     if (full) {
       this.changed.clear();
       this.lastFull = now;
       this.needFull = false;
     }
-    this.lastSnapTick = this.w.tick;
+    this.lastSnapTick = this.hw.tick;
     this.room.send('snap', s as unknown as Record<string, unknown>);
   }
 
   private finish(): void {
     this.finished = true;
     if (this.room.match?.results) return;
-    const ranking = S.ranking(this.w).map((i) => {
-      const p = this.w.players[i];
+    const ranking = S.ranking(this.hw).map((i) => {
+      const p = this.hw.players[i];
       return { id: this.ids[i], score: `${p.wins} round win${p.wins === 1 ? '' : 's'}${p.out ? ' (left)' : ''}` };
     });
-    this.room.finish(ranking, { rounds: this.w.round }).catch(() => setTimeout(() => (this.finished = false), 5000));
+    this.room.finish(ranking, { rounds: this.hw.round }).catch(() => setTimeout(() => (this.finished = false), 5000));
   }
 
   /* ---------- Messages ---------- */
@@ -234,7 +208,7 @@ class Engine {
     const now = performance.now();
     if (this.host) {
       const i = this.ids.indexOf(from);
-      if (i < 0 || i === this.me) return;
+      if (i < 0 || i === this.hme) return;
       this.lastHeard[i] = now;
       this.gone[i] = false;
       if (p.k === 'in') {
@@ -243,7 +217,7 @@ class Engine {
         // A freshly opened window starts counting bomb presses again: that's not a press.
         if (inst !== this.inst[i]) {
           this.inst[i] = inst;
-          this.w.players[i].bc = b;
+          this.hw.players[i].bc = b;
         }
         this.inputs[i] = { d: num(p.d, 0, 4), b };
         this.pendAck[i] = num(p.t, 0, 1e9);
@@ -254,9 +228,10 @@ class Engine {
       }
       return;
     }
-    if (from !== this.room.match?.host) return;
-    this.lastSnapAt = now;
-    if (p.k === 'snap') this.onSnap(p as unknown as S.Snap, now);
+    const f = this.f;
+    if (!f || from !== this.room.match?.host) return;
+    f.lastSnapAt = now;
+    if (p.k === 'snap') this.onSnap(f, p as unknown as S.Snap, now);
     else if (p.k === 'bye') this.hostLeft = true;
   }
 
@@ -265,156 +240,34 @@ class Engine {
     this.room.send('sync?');
   }
 
-  private onSnap(s: S.Snap, now: number): void {
-    if (typeof s.t !== 'number' || !Array.isArray(s.p)) return;
-    // The host's window was reopened (its match started again): start over with it.
-    if (s.t < this.lastSnapT - 100) {
-      this.lastSnapT = -1;
-      this.synced = false;
-      this.buf = [];
-    }
-    if (s.t <= this.lastSnapT) return;
+  private onSnap(f: Follower, s: S.Snap, now: number): void {
+    if (!Array.isArray(s.p)) return;
     const n = Math.max(1, Math.min(4, s.p.length));
-    if (n !== this.w.n) {
+    if (n !== f.w.n) {
       // Someone joined after the start (they watch): follow the host's player list.
       this.ids = (this.room.match?.players ?? this.ids).slice(0, n);
-      this.me = this.ids.indexOf(this.room.myId);
-      this.w = S.newMatch(this.w.seed, n);
-      this.synced = false;
-      this.resetPlayers();
+      f.reset(S.newMatch(f.w.seed, n), this.ids.indexOf(this.room.myId));
     }
-    const acks = S.applySnap(this.w, s, !this.synced);
-    if (!acks) {
-      if (now - this.lastSyncAsk > 500) this.askSync(now);
-      return;
-    }
-    if (typeof s.G === 'string') this.synced = true;
-    this.lastSnapT = s.t;
-    const sample = now - s.t * S.TICK_MS;
-    if (!this.baseSet || Math.abs(sample - this.base) > 1000) {
-      this.base = sample;
-      this.baseSet = true;
-      this.buf = [];
-    } else this.base += (sample - this.base) * 0.1;
-    this.buf.push({ t: s.t, p: this.w.players.map((p) => ({ x: p.x, y: p.y })) });
-    if (this.buf.length > 30) this.buf.shift();
-    if (this.me >= 0) this.reconcile(acks[this.me] ?? 0);
-    this.noteDeaths(now);
-  }
-
-  /** Moves our predicted position to where the host says we were, replaying our inputs since then. */
-  private reconcile(ack: number): void {
-    const w = this.w;
-    const mp = w.players[this.me];
-    if (w.phase !== S.PH_PLAY || !mp.alive || mp.dc) {
-      this.pred = null;
-      this.hist.clear();
-      this.off = { x: 0, y: 0 };
-      return;
-    }
-    if (!this.pred) {
-      this.pred = { ...mp };
-      this.hist.clear();
-      return;
-    }
-    this.pred.speed = mp.speed;
-    const h = this.hist.get(ack);
-    if (h && h.x === mp.x && h.y === mp.y) return;
-    const p = { ...mp };
-    for (let t = ack + 1; t <= this.lt; t++) {
-      const e = this.hist.get(t);
-      if (!e) continue;
-      S.movePlayer(w, p, e.d);
-      e.x = p.x;
-      e.y = p.y;
-    }
-    const dx = this.pred.x - p.x;
-    const dy = this.pred.y - p.y;
-    if (Math.abs(dx) + Math.abs(dy) > S.SUB * 1.5) this.off = { x: 0, y: 0 };
-    else this.off = { x: this.off.x + dx, y: this.off.y + dy };
-    this.pred.x = p.x;
-    this.pred.y = p.y;
+    if (f.apply(s, now) === 'need-full' && now - this.lastSyncAsk > 500) this.askSync(now);
   }
 
   private playerTick(now: number): void {
-    this.lt++;
-    const d = this.dir();
-    if (this.pred && this.w.phase === S.PH_PLAY) S.movePlayer(this.w, this.pred, d);
-    this.hist.set(this.lt, { d, x: this.pred?.x ?? 0, y: this.pred?.y ?? 0 });
-    this.hist.delete(this.lt - 100);
-    if (this.me < 0) return;
-    if (d !== this.sentD || this.presses !== this.sentB || now - this.lastSent >= KEEPALIVE_MS) {
-      this.sentD = d;
-      this.sentB = this.presses;
-      this.lastSent = now;
-      this.room.send('in', { t: this.lt, d, b: this.presses, i: this.instance });
-    }
+    const f = this.f!;
+    const d = this.pad.dir();
+    const t = f.tick(d);
+    if (f.me >= 0 && f.shouldSend(d, this.pad.presses, now)) this.room.send('in', { t, d, b: this.pad.presses, i: this.instance });
   }
 
-  private noteDeaths(now: number): void {
-    this.w.players.forEach((p, i) => {
-      if (this.wasAlive[i] && !p.alive && !p.out) this.deathAt[i] = now;
-      this.wasAlive[i] = p.alive;
+  /** Where to draw each player now. */
+  positions(now: number): Pos[] {
+    if (this.f) return this.f.positions(now);
+    const a = clamp01((now - this.tickAt) / S.TICK_MS);
+    const pts = this.hw.players.map((p, i) => {
+      const q = this.prev[i] ?? p;
+      if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > S.SUB * 2) return { x: p.x, y: p.y };
+      return { x: q.x + (p.x - q.x) * a, y: q.y + (p.y - q.y) * a };
     });
-  }
-
-  /* ---------- Drawing helpers ---------- */
-
-  /** Where to draw each player now (in units), the way they face and whether they're walking. */
-  positions(now: number): (Pt & { face: number; moving: boolean })[] {
-    const w = this.w;
-    const dt = this.frameAt ? now - this.frameAt : 0;
-    this.frameAt = now;
-    let pts: Pt[];
-    if (this.host) {
-      const a = clamp01((now - this.tickAt) / S.TICK_MS);
-      pts = w.players.map((p, i) => {
-        const q = this.prev[i] ?? p;
-        if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > S.SUB * 2) return { x: p.x, y: p.y };
-        return { x: q.x + (p.x - q.x) * a, y: q.y + (p.y - q.y) * a };
-      });
-    } else {
-      pts = this.interp(now);
-      if (this.pred && this.me >= 0) {
-        const k = Math.pow(0.5, dt / 45);
-        this.off = { x: this.off.x * k, y: this.off.y * k };
-        pts[this.me] = { x: this.pred.x + this.off.x, y: this.pred.y + this.off.y };
-      } else if (this.me >= 0) {
-        const mp = w.players[this.me];
-        pts[this.me] = { x: mp.x, y: mp.y };
-      }
-    }
-    return pts.map((q, i) => {
-      const a = (this.anim[i] ??= { x: q.x, y: q.y, at: -Infinity });
-      if (Math.abs(a.x - q.x) + Math.abs(a.y - q.y) > 0.5) Object.assign(a, { x: q.x, y: q.y, at: now });
-      const face = i === this.me && this.pred ? this.pred.face : (w.players[i]?.face ?? 3);
-      return { ...q, face, moving: now - a.at < 120 };
-    });
-  }
-
-  private interp(now: number): Pt[] {
-    const buf = this.buf;
-    const last = buf[buf.length - 1];
-    if (!last) return this.w.players.map((p) => ({ x: p.x, y: p.y }));
-    const rt = (now - this.base) / S.TICK_MS - INTERP_TICKS;
-    let a = buf[0];
-    let b = buf[0];
-    if (rt >= last.t) a = b = last;
-    else {
-      for (let j = buf.length - 1; j >= 0; j--) {
-        if (buf[j].t <= rt) {
-          a = buf[j];
-          b = buf[j + 1] ?? buf[j];
-          break;
-        }
-      }
-    }
-    const f = b.t > a.t ? clamp01((rt - a.t) / (b.t - a.t)) : 0;
-    return a.p.map((pa, i) => {
-      const pb = b.p[i] ?? pa;
-      if (Math.abs(pb.x - pa.x) + Math.abs(pb.y - pa.y) > S.SUB * 2) return pb;
-      return { x: pa.x + (pb.x - pa.x) * f, y: pa.y + (pb.y - pa.y) * f };
-    });
+    return this.looks.dress(pts, this.hw, now, () => 0);
   }
 
   /** Changes whenever the HUD or banner needs redrawing. */
@@ -434,81 +287,6 @@ class Engine {
       this.me,
       ...w.players.map((p) => `${+p.alive}${+p.dc}${+p.out}${p.bombs}.${p.range}.${p.speed}.${p.wins}`),
     ].join('|');
-  }
-}
-
-/* ---------- Rendering ---------- */
-
-function drawArena(g: CanvasRenderingContext2D, k: number, eng: Engine, now: number): void {
-  const T = TILE * k;
-  const w = eng.w;
-  g.imageSmoothingEnabled = false;
-  for (let y = 0; y < S.H; y++) {
-    for (let x = 0; x < S.W; x++) {
-      const i = S.idx(x, y);
-      const t = w.tiles[i];
-      if (t === S.T_FLOOR) {
-        g.drawImage(floorSprite(y > 0 && w.tiles[i - S.W] !== S.T_FLOOR), x * T, y * T, T, T);
-        const item = w.items[i];
-        if (item) g.drawImage(itemSprite(item), x * T, y * T - (Math.floor(now / 400) % 2) * k, T, T);
-      } else g.drawImage(blockSprite(t), x * T, y * T, T, T);
-    }
-  }
-  for (const b of w.bombs) {
-    const f = Math.floor(now / (b.fuse < 16 ? 70 : 150)) % 3;
-    g.drawImage(bombSprite(f), (b.i % S.W) * T, Math.floor(b.i / S.W) * T, T, T);
-  }
-  for (let i = 0; i < w.flame.length; i++) {
-    const left = w.flame[i];
-    if (left <= 0) continue;
-    const frame = left > 6 ? Math.floor(now / 60) % 2 : left > 3 ? 1 : 2;
-    g.drawImage(flameSprite(w.fbits[i] || S.F_CENTER, frame), (i % S.W) * T, Math.floor(i / S.W) * T, T, T);
-  }
-
-  const pos = eng.positions(now);
-  const shown: { i: number; x: number; y: number }[] = [];
-  const order = pos.map((_, i) => i).sort((a, b) => pos[a].y - pos[b].y);
-  for (const i of order) {
-    const p = w.players[i];
-    const q = pos[i];
-    if (!p) continue;
-    let flash = false;
-    let alpha = p.dc ? 0.55 : 1;
-    if (!p.alive) {
-      const since = now - (eng.deathAt[i] ?? -Infinity);
-      if (p.out || since > 900) continue;
-      flash = Math.floor(since / 90) % 2 === 0;
-      alpha = 1 - since / 900;
-    }
-    const frame = p.alive && q.moving ? 1 + (Math.floor(now / 130) % 2) : 0;
-    const X = Math.round((q.x / S.SUB) * T - T / 2);
-    const Y = Math.round((q.y / S.SUB) * T - T / 2 - 3 * k);
-    g.globalAlpha = alpha;
-    g.drawImage(playerSprite(i, q.face, frame, flash), X, Y, T, T);
-    g.globalAlpha = 1;
-    if (p.alive) shown.push({ i, x: X + T / 2, y: Y });
-  }
-
-  // Name tags above everyone still in the round.
-  const fs = Math.max(9, Math.round(4.5 * k));
-  g.font = `bold ${fs}px Tahoma, Verdana, sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  for (const { i, x, y } of shown) {
-    let label = nameOf(eng.ids[i] ?? '', i === eng.me);
-    if (label.length > 12) label = `${label.slice(0, 11)}…`;
-    if (w.players[i].dc) label += ' (away)';
-    const tw = Math.ceil(g.measureText(label).width + fs * 0.6);
-    const th = Math.round(fs * 1.3);
-    const bar = Math.max(1, Math.round(k / 2));
-    const tx = Math.round(x - tw / 2);
-    const ty = Math.max(0, y - th);
-    g.fillStyle = 'rgba(12,12,20,0.72)';
-    g.fillRect(tx, ty, tw, th);
-    g.fillStyle = COLOURS[i].main;
-    g.fillRect(tx, ty + th - bar, tw, bar);
-    g.fillStyle = '#fff';
-    g.fillText(label, x, ty + th / 2);
   }
 }
 
@@ -570,14 +348,7 @@ function Hud({ eng }: { eng: Engine }) {
                 {'☆'.repeat(Math.max(0, S.WIN_ROUNDS - p.wins))}
                 {p.out ? <small> left</small> : p.dc ? <small> away</small> : null}
               </span>
-              <span class="bomb-stats">
-                <img src={itemIconUrl(S.I_BOMB)} alt="" title="Bombs" />
-                {p.bombs}
-                <img src={itemIconUrl(S.I_FIRE)} alt="" title="Blast range" />
-                {p.range}
-                <img src={itemIconUrl(S.I_SPEED)} alt="" title="Speed" />
-                {p.speed + 1}
-              </span>
+              <Stats p={p} />
             </div>
           </div>
         );
@@ -586,46 +357,6 @@ function Hud({ eng }: { eng: Engine }) {
         <small>Round {w.round}</small>
         <span>{clock || '–'}</span>
       </div>
-    </div>
-  );
-}
-
-function TouchPad({ eng }: { eng: Engine }) {
-  const dpad = (e: PointerEvent) => {
-    const el = e.currentTarget as HTMLElement;
-    if (e.type === 'pointerdown') el.setPointerCapture(e.pointerId);
-    else if (!el.hasPointerCapture(e.pointerId)) return;
-    e.preventDefault();
-    const r = el.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width / 2);
-    const dy = e.clientY - (r.top + r.height / 2);
-    const d = Math.hypot(dx, dy) < r.width * 0.12 ? 0 : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 4) : dy > 0 ? 3 : 1;
-    eng.touch = d;
-    el.dataset.dir = String(d);
-  };
-  const release = (e: PointerEvent) => {
-    eng.touch = 0;
-    (e.currentTarget as HTMLElement).dataset.dir = '0';
-  };
-  return (
-    <div class="bomb-pad">
-      <div class="bomb-dpad" data-dir="0" onPointerDown={dpad} onPointerMove={dpad} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
-        <span class="u">▲</span>
-        <span class="r">▶</span>
-        <span class="d">▼</span>
-        <span class="l">◀</span>
-      </div>
-      <button
-        class="bomb-bombbtn"
-        aria-label="Drop a bomb"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          eng.bomb();
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        Bomb
-      </button>
     </div>
   );
 }
@@ -674,63 +405,31 @@ function Game({ eng }: { eng: Engine }) {
   }, [phone]);
 
   // 60 fps drawing, paused while the tab is hidden.
-  useEffect(() => {
-    const g = cv.current?.getContext('2d');
-    if (!g) return;
-    let raf = 0;
-    const frame = () => {
-      raf = 0;
-      if (document.hidden) return;
-      drawArena(g, size.k, eng, performance.now());
-      raf = requestAnimationFrame(frame);
-    };
-    const vis = () => {
-      if (!document.hidden && !raf) raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    document.addEventListener('visibilitychange', vis);
-    return () => {
-      cancelAnimationFrame(raf);
-      document.removeEventListener('visibilitychange', vis);
-    };
-  }, [eng, size.k]);
+  useFrames(
+    (now) => {
+      const g = cv.current?.getContext('2d');
+      if (!g) return;
+      drawWorld(
+        g,
+        eng.w,
+        {
+          k: size.k,
+          camX: 0,
+          camY: 0,
+          vw: ARENA_W * size.k,
+          vh: ARENA_H * size.k,
+          pos: eng.positions(now),
+          deathAt: eng.deathAt,
+          me: eng.me,
+          label: (i) => nameOf(eng.ids[i] ?? '', i === eng.me),
+        },
+        now,
+      );
+    },
+    [eng, size.k],
+  );
 
-  // Keyboard: only while this is the active window (always on phones).
-  useEffect(() => {
-    const mine = () => isPhone() || activeWin.value?.id === win.id;
-    const down = (e: KeyboardEvent) => {
-      if (!mine() || e.ctrlKey || e.altKey || e.metaKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      const d = KEY_DIRS[e.code];
-      if (d) {
-        e.preventDefault();
-        if (!eng.keys.includes(d)) eng.keys = [...eng.keys, d];
-      } else if (BOMB_KEYS.has(e.code)) {
-        e.preventDefault();
-        if (!e.repeat) eng.bomb();
-      }
-    };
-    const up = (e: KeyboardEvent) => {
-      const d = KEY_DIRS[e.code];
-      if (d) eng.keys = eng.keys.filter((x) => x !== d);
-    };
-    const release = () => {
-      eng.keys = [];
-    };
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-    window.addEventListener('blur', release);
-    const off = activeWin.subscribe(() => {
-      if (!mine()) release();
-    });
-    return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-      window.removeEventListener('blur', release);
-      off();
-    };
-  }, [eng, win.id]);
+  usePadKeys(eng.pad, win.id);
 
   const b = banner(eng);
   const waiting = !eng.host && !eng.hostLeft && eng.synced && performance.now() - eng.lastSnapAt > 3000;
@@ -759,7 +458,7 @@ function Game({ eng }: { eng: Engine }) {
         {waiting && <div class="bomb-note">Waiting for {userName(eng.room.match?.host ?? '')}…</div>}
         {eng.me < 0 && <div class="bomb-note">You're watching this match.</div>}
       </div>
-      {phone ? <TouchPad eng={eng} /> : <div class="bomb-help">Arrow keys or WASD to move · Space to drop a bomb</div>}
+      {phone ? <TouchPad pad={eng.pad} /> : <div class="bomb-help">Arrow keys or WASD to move · Space to drop a bomb</div>}
     </div>
   );
 }
