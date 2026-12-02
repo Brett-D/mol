@@ -77,7 +77,7 @@ export function domToRich(root: HTMLElement, base: Style = {}): Rich {
       } else runs.push({ smiley: part.smiley });
     }
   };
-  const walk = (node: Node, style: Style, isFirstBlock: { v: boolean }) => {
+  const walk = (node: Node, style: Style) => {
     if (node.nodeType === Node.TEXT_NODE) {
       push((node.textContent ?? '').replace(/\u00a0/g, ' '), style);
       return;
@@ -92,14 +92,17 @@ export function domToRich(root: HTMLElement, base: Style = {}): Rich {
       if (id) runs.push({ smiley: id });
       return;
     }
+    // A block starts a new line unless nothing came before it or we're already at a line start.
     const block = node.tagName === 'DIV' || node.tagName === 'P';
-    if (block && !isFirstBlock.v) push('\n', style);
-    if (block) isFirstBlock.v = false;
+    if (block && runs.length && !endsWithNewline()) push('\n', style);
     const s = styleOf(node, style);
-    for (const child of node.childNodes) walk(child, s, isFirstBlock);
+    for (const child of node.childNodes) walk(child, s);
   };
-  const first = { v: true };
-  for (const child of root.childNodes) walk(child, base, first);
+  const endsWithNewline = () => {
+    const last = runs[runs.length - 1];
+    return last?.text !== undefined && last.text.endsWith('\n');
+  };
+  for (const child of root.childNodes) walk(child, base);
   // Trim trailing newlines the browser leaves behind.
   while (runs.length) {
     const last = runs[runs.length - 1];

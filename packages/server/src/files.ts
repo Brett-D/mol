@@ -18,6 +18,8 @@ export interface FileStore {
   downloadUrl(fileId: string): Promise<string>;
   openRead(fileId: string): Promise<{ stream: Readable; size: number }>;
   delete(fileId: string): Promise<void>;
+  /** Small server-side uploads (shared library items). */
+  putObject(key: string, body: Buffer, mime: string): Promise<void>;
   uploadBackup(localPath: string, name: string): Promise<void>;
   pruneBackups(keep: number): Promise<void>;
   /** Origin to allow in the page's Content-Security-Policy connect-src. */
@@ -72,6 +74,9 @@ export class LocalFileStore implements FileStore {
   async delete(fileId: string): Promise<void> {
     await fsp.rm(this.file(fileId), { force: true });
     await fsp.rm(this.staging(fileId), { recursive: true, force: true });
+  }
+  async putObject(key: string, body: Buffer): Promise<void> {
+    await fsp.writeFile(this.file(key), body);
   }
   async uploadBackup(): Promise<void> {}
   async pruneBackups(): Promise<void> {}
@@ -141,6 +146,9 @@ export async function createBlobStore(accountUrl: string): Promise<FileStore> {
     },
     async delete(fileId) {
       await files.getBlockBlobClient(fileId).deleteIfExists();
+    },
+    async putObject(key, body, mime) {
+      await files.getBlockBlobClient(key).uploadData(body, { blobHTTPHeaders: { blobContentType: mime } });
     },
     async uploadBackup(localPath, name) {
       await backups.getBlockBlobClient(name).uploadFile(localPath);

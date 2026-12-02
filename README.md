@@ -26,7 +26,9 @@ Windows, Mac, Android and iPhone.
 - **Auto-join "MOL Lounge"**: everyone who signs up lands in it (admins can mark other rooms too).
 - **Pictures and files** up to 4 GB, encrypted on your device (photos are shrunk first).
 - **Away messages** with `%n`, `%d`, `%t`, one auto-response per conversation, idle time.
-- **Profiles and buddy icons**: 26 original animated pixel-art icons, or upload your own GIF/PNG/JPEG.
+- **Profiles and buddy icons**: a "Most Popular Buddy Icons" picker with 73 original animated pixel-art icons in categories, plus your own uploads, including **batch upload** (many files or a whole folder, captions from filenames, "Only me" or shared).
+- **MOL Library**: share buddy icons, pictures/GIFs and sounds with everyone on MOL (clearly labelled; these are deliberately not end-to-end encrypted). Admins can remove anything.
+- **Sounds**: original AIM-style sound-alikes for each event (door open/slam, IM in/out, ring, file done, drop, /moo and more), a Test button per slot, load your own sound for any slot, and record your own Welcome / Goodbye / "You've got IMs" voice lines.
 - **Warn** (with decay and rate limits) and **Block**, enforced by the server.
 - **Admin console**: users, invites, sign-up mode (invite / open link / both / closed), rooms, storage, clean-up.
 - **Every device sees your full history**, and optional push notifications that never contain message text.
@@ -117,6 +119,7 @@ few cents per GB per month of files. Downloads up to 100 GB/month are free.
 | `ADMIN_SETUP_CODE` | Lets the first sign-up become admin. If unset, a random one is printed in the log. |
 | `DATA_DIR` | Where the SQLite database lives (`/home/data` on App Service). |
 | `STORAGE_ACCOUNT_URL` | Blob endpoint for files and backups. If unset, files go to `DATA_DIR`. |
+| `TRUST_PROXY` | Proxy hops to trust for client IPs (`1` on App Service, `0` or unset when serving directly). |
 
 ## Project layout
 
@@ -126,6 +129,6 @@ packages/server   Fastify + WebSocket + built-in node:sqlite; bundled to one fil
 packages/web      Preact app: XP desktop shell, Messenger shell, windows, state
 infra/            Bicep for App Service + Storage
 scripts/azure/    deploy-infra, setup-oidc, bind-domain
-tools/            original art and sound generator
+tools/            original art and sound generators (generate_assets.py runs starter_icons.py and generate_sounds.py)
 e2e/              Playwright end-to-end tests
 ```

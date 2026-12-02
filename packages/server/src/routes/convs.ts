@@ -481,7 +481,9 @@ export function convRoutes(app: FastifyInstance, ctx: Ctx): void {
     const b = AdmitBody.parse(req.body);
     const target = getUser(db, b.userId);
     if (!target || target.disabled) return fail(404, 'no_such_user');
-    if (!db.prepare('SELECT 1 FROM join_requests WHERE conv_id = ? AND user_id = ?').get(c.id, target.id)) {
+    // Admins may add anyone to an auto-join room directly; their browser supplies the room keys.
+    const adminAdd = !!a.user.is_admin && !!db.prepare('SELECT 1 FROM conversations WHERE id = ? AND auto_join = 1').get(c.id);
+    if (!adminAdd && !db.prepare('SELECT 1 FROM join_requests WHERE conv_id = ? AND user_id = ?').get(c.id, target.id)) {
       return fail(404, 'no_request');
     }
     const epochIds = new Set(

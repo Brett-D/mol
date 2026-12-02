@@ -75,8 +75,16 @@ export class KeyChangedError extends Error {
   }
 }
 
+export function isMoo(c: Content): boolean {
+  return c.type === 'text' && richToPlain(c.rich).trim().toLowerCase() === '/moo';
+}
+
+export function unreadTotal(): number {
+  return [...conversations.value.values()].filter((c) => c.lastSeq > c.lastRead).length;
+}
+
 export function sound(name: SoundName): void {
-  if (vault.value.prefs.sounds[name]) playSound(name);
+  if (vault.value.prefs.sounds[name] !== false) playSound(name);
 }
 
 /** A user's signing keys to try: current first, then the one pinned when we first saw them. */
@@ -197,7 +205,8 @@ export async function sendContent(convId: string, content: Content): Promise<voi
         const res = await post<WireMessage>(`/api/conversations/${convId}/messages`, { id: msgId, epochId: ep.id, ...wire });
         upsertMsg(convId, { ...local, seq: res.seq, createdAt: res.createdAt, pending: false });
         bumpConv(convId, res.seq, true);
-        if (!content.type || content.type !== 'text' || !content.auto) sound('im-send');
+        if (isMoo(content)) sound('moo');
+        else if (content.type !== 'text' || !content.auto) sound('im-send');
         return;
       } catch (e) {
         if (e instanceof ApiError && e.code === 'recipients_changed' && attempt < 3) {
@@ -318,6 +327,7 @@ async function handleIncoming(w: WireMessage, quiet = false): Promise<void> {
   const isAuto = msg.content?.type === 'text' && msg.content.auto;
   if (msg.content?.type === 'link') return;
 
+  const hadWindow = !!findWin(key);
   if (mode.value === 'xp') {
     const win = findWin(key);
     if (!win) openWin(c.type === 'im' ? 'im' : 'room', { convId: c.id }, { key, focus: false, flash: true });
@@ -329,7 +339,17 @@ async function handleIncoming(w: WireMessage, quiet = false): Promise<void> {
     );
   }
   if (!quiet) {
-    sound(msg.content?.type === 'file' ? 'file' : 'im-receive');
+    sound(
+      msg.content && isMoo(msg.content)
+        ? 'moo'
+        : msg.content?.type === 'file'
+          ? 'file'
+          : c.type === 'room'
+            ? 'chat-in'
+            : hadWindow
+              ? 'im-receive'
+              : 'newmail',
+    );
     notifyLocal(c, w.senderId, msg);
   }
 
@@ -670,6 +690,26 @@ export function processJoinRequests(): Promise<void> {
     processing = null;
   });
   return processing;
+}
+
+/** Admin: add every member to an auto-join room. Runs in the admin's browser, which holds the room keys. */
+export async function addEveryone(convId: string): Promise<{ added: number; failed: number }> {
+  const c = conversations.value.get(convId);
+  if (!c) throw new Error("You need to be in this room to add people. Join it first.");
+  await refreshUsers();
+  let added = 0;
+  let failed = 0;
+  for (const u of users.value.values()) {
+    if (c.members.includes(u.id)) continue;
+    try {
+      await post(`/api/conversations/${convId}/admit`, { userId: u.id, wraps: await wrapsFor(convId, u.id) });
+      added++;
+    } catch {
+      failed++;
+    }
+  }
+  sendEpoch.delete(convId);
+  return { added, failed };
 }
 
 /** First admin: make a "MOL Lounge" everyone joins automatically. */

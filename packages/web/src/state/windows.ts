@@ -63,7 +63,7 @@ const SIZES: Partial<Record<WinKind, [number, number]>> = {
   readme: [520, 440],
   computer: [460, 340],
   recycle: [380, 260],
-  profile: [440, 460],
+  profile: [640, 560],
   password: [340, 300],
   chats: [320, 420],
   about: [320, 330],

@@ -31,6 +31,8 @@ async function idb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 interface Saved {
   userId: string;
   screenName: string;
+  /** Non-extractable AES key, stored in the same record as its ciphertext so reads and writes stay atomic. */
+  key: CryptoKey;
   iv: Uint8Array;
   ct: ArrayBuffer;
 }
@@ -43,16 +45,14 @@ export async function saveIdentity(userId: string, screenName: string, id: Ident
   plain.set(id.signSk, 32);
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
   plain.fill(0);
-  await idb('readwrite', (s) => s.put(key, 'key'));
-  await idb('readwrite', (s) => s.put({ userId, screenName, iv, ct } satisfies Saved, 'identity'));
+  await idb('readwrite', (s) => s.put({ userId, screenName, key, iv, ct } satisfies Saved, 'identity'));
 }
 
 export async function loadIdentity(): Promise<{ userId: string; screenName: string; raw: Uint8Array } | null> {
   try {
     const saved = await idb<Saved | undefined>('readonly', (s) => s.get('identity'));
-    const key = await idb<CryptoKey | undefined>('readonly', (s) => s.get('key'));
-    if (!saved || !key) return null;
-    const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(saved.iv) }, key, saved.ct));
+    if (!saved?.key) return null;
+    const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(saved.iv) }, saved.key, saved.ct));
     return { userId: saved.userId, screenName: saved.screenName, raw };
   } catch {
     return null;

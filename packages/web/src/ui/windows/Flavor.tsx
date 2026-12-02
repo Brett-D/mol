@@ -109,6 +109,19 @@ export function RecycleBin() {
 }
 
 /** Conversation list, used as the "Chats" tab in Messenger mode and from the Start menu. */
+/** Makes a list row behave like a button for keyboard users. */
+const rowButton = (fn: () => void) => ({
+  role: 'button' as const,
+  tabIndex: 0,
+  onClick: fn,
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fn();
+    }
+  },
+});
+
 export function Chats() {
   const list = [...conversations.value.values()].sort((a, b) => b.lastSeq - a.lastSeq);
   return (
@@ -129,7 +142,7 @@ export function Chats() {
           </div>
         ))}
         {invites.value.map((i) => (
-          <div class="item" key={`inv-${i.convId}`} onClick={() => openWin('invite-in', { convId: i.convId }, { key: `invite-in:${i.convId}` })}>
+          <div class="item" key={`inv-${i.convId}`} {...rowButton(() => openWin('invite-in', { convId: i.convId }, { key: `invite-in:${i.convId}` }))}>
             <img src={ui('chat')} width={32} height={32} alt="" />
             <div class="grow">
               <b>Invitation: {i.name}</b>
@@ -152,7 +165,7 @@ export function Chats() {
               class="item"
               key={c.id}
               data-conv={convTitle(c)}
-              onClick={() => openWin(c.type === 'im' ? 'im' : 'room', { convId: c.id }, { key: convWindowKey(c) })}
+              {...rowButton(() => openWin(c.type === 'im' ? 'im' : 'room', { convId: c.id }, { key: convWindowKey(c) }))}
             >
               {c.type === 'im' ? <BuddyIcon user={other} size={40} class="pixel" /> : <img src={ui('chat')} width={40} height={40} alt="" />}
               <div class="grow" style={{ minWidth: 0 }}>

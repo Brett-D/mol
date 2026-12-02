@@ -103,7 +103,7 @@ export function PhoneShell() {
   }, []);
 
   // Screens stacked over the tabs: every open window except the Buddy List (which is a tab).
-  const stack = wins.value.filter((w) => w.kind !== 'buddylist' && w.kind !== 'chats').sort((a, b) => a.z - b.z);
+  const stack = wins.value.filter((w) => !w.min && w.kind !== 'buddylist' && w.kind !== 'chats').sort((a, b) => a.z - b.z);
   const top = stack[stack.length - 1];
 
   const header = (w: Win | null, title: string, sub?: string) => {

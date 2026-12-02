@@ -5,8 +5,8 @@ import type { PublicUser } from '@mol/shared/protocol';
 import { plainToRich, type Rich, richToPlain } from '@mol/shared/rich';
 import { api, del, errorText, get, put } from '../../lib/api.ts';
 import { domToRich } from '../../lib/editor.ts';
-import { prepareBuddyIcon } from '../../lib/images.ts';
-import { playSound, type SoundName } from '../../lib/sounds.ts';
+import { hasBuiltIn, playSrc, recordVoice, SOUND_SLOTS, type SoundName, soundSrc } from '../../lib/sounds.ts';
+import { deleteLibraryItem, type LibraryItem, libraryUrl, listLibrary, MAX_SOUND_SECONDS, shareToLibrary, soundDuration } from '../../lib/library.ts';
 import { createRoom, inviteToRoom, openIM, setAway, setBlocked, acceptInvite, declineInvite, convWindowKey } from '../../state/chat.ts';
 import { changePassword, enablePush, regenerateRecovery } from '../../state/session.ts';
 import {
@@ -27,6 +27,7 @@ import { acceptNewKey, updateVault } from '../../state/vault.ts';
 import { closeWin, openWin } from '../../state/windows.ts';
 import { BuddyIcon, fmtAgo, RichView, SmileyPicker, useClose, useWin } from '../components/common.tsx';
 import { idleText } from './BuddyList.tsx';
+import { IconPicker } from './IconPicker.tsx';
 
 // ---------------------------------------------------------------- Get Info
 
@@ -202,17 +203,12 @@ export function ProfileWindow() {
   const win = useWin();
   const close = useClose();
   const [tab, setTab] = useState<'profile' | 'icon'>(win.props.tab ?? 'profile');
-  const [icons, setIcons] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
   const [smiley, setSmiley] = useState(false);
   const ed = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const meUser = me.value ? users.value.get(me.value.id) : undefined;
 
   useEffect(() => {
-    void fetch('/buddyicons/index.json')
-      .then((r) => r.json())
-      .then((j) => setIcons(j.icons));
     if (me.value) {
       void get<{ profile: Rich | null }>(`/api/users/${me.value.id}/profile`).then((r) => {
         if (ed.current && r.profile) ed.current.textContent = richToPlain(r.profile);
@@ -227,18 +223,6 @@ export function ProfileWindow() {
     } catch (e) {
       setMsg(errorText(e));
     }
-  };
-  const upload = async (blob: Blob) => {
-    try {
-      await api('PUT', '/api/icon', blob);
-      setMsg('Buddy icon updated.');
-    } catch (e) {
-      setMsg(errorText(e));
-    }
-  };
-  const pickStarter = async (name: string) => {
-    const blob = await (await fetch(`/buddyicons/${name}.gif`)).blob();
-    await upload(new Blob([blob], { type: 'image/gif' }));
   };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -280,38 +264,9 @@ export function ProfileWindow() {
           <>
             <div class="row">
               <BuddyIcon user={meUser} size={48} class="pixel" />
-              <div class="grow">Pick a starter icon or upload your own (GIF, PNG, JPEG; animated GIFs up to 256 KB stay animated).</div>
+              <div class="grow">Your current buddy icon. Click any icon below to use it.</div>
             </div>
-            <div class="icon-grid">
-              {icons.map((n) => (
-                <button key={n} title={n} onClick={() => void pickStarter(n)}>
-                  <img src={`/buddyicons/${n}.gif`} alt={n} />
-                </button>
-              ))}
-            </div>
-            <div class="row">
-              <button class="btn" onClick={() => fileRef.current?.click()}>
-                Upload my own...
-              </button>
-              <button class="btn" onClick={() => void del('/api/icon').then(() => setMsg('Buddy icon removed.'))}>
-                Remove icon
-              </button>
-            </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={async (e) => {
-                const f = (e.target as HTMLInputElement).files?.[0];
-                if (!f) return;
-                try {
-                  await upload(await prepareBuddyIcon(f));
-                } catch (err) {
-                  setMsg(errorText(err));
-                }
-              }}
-            />
+            <IconPicker onMessage={setMsg} />
           </>
         )}
         <div class="ok">{msg}</div>
@@ -327,16 +282,142 @@ export function ProfileWindow() {
 
 // ---------------------------------------------------------------- Preferences
 
-const SOUND_LABELS: [SoundName, string][] = [
-  ['door-open', 'Buddy signs on (door opens)'],
-  ['door-close', 'Buddy signs off (door closes)'],
-  ['im-receive', 'IM received'],
-  ['im-send', 'IM sent'],
-  ['invite', 'Chat invitation'],
-  ['file', 'File received'],
-  ['warn', 'You are warned'],
-];
-
+function SoundsTab() {
+  const prefs = vault.value.prefs;
+  const [lib, setLib] = useState<LibraryItem[]>([]);
+  const [msg, setMsg] = useState('');
+  const [share, setShare] = useState(false);
+  const [recording, setRecording] = useState<{ slot: SoundName; left: number } | null>(null);
+  const [showExtras, setShowExtras] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const target = useRef<SoundName>('door-open');
+  const reload = () => void listLibrary('sound').then(setLib).catch(() => undefined);
+  useEffect(reload, []);
+  const set = (fn: (p: typeof prefs) => void) =>
+    updateVault((v) => {
+      fn(v.prefs);
+      return v;
+    });
+  const choose = (slot: SoundName, id: string | undefined) => set((p) => (p.soundChoice = { ...(p.soundChoice ?? {}), [slot]: id }));
+  const save = async (slot: SoundName, blob: Blob, name: string) => {
+    setMsg('');
+    try {
+      const secs = await soundDuration(blob);
+      if (secs > MAX_SOUND_SECONDS + 0.5) throw new Error(`Sounds can be up to ${MAX_SOUND_SECONDS} seconds long.`);
+      const item = await shareToLibrary('sound', blob, name, { shared: share });
+      choose(slot, item.id);
+      setMsg(share ? `Shared "${item.name}" with everyone and set it.` : `Saved "${item.name}" (only you can use it) and set it.`);
+      reload();
+    } catch (e) {
+      setMsg(errorText(e));
+    }
+  };
+  const record = async (slot: SoundName) => {
+    try {
+      const blob = await recordVoice(5, (left) => setRecording({ slot, left }));
+      setRecording(null);
+      await save(slot, blob, `${SOUND_SLOTS.find((s) => s.id === slot)!.label.split(' (')[0]} (my voice)`);
+    } catch (e) {
+      setRecording(null);
+      setMsg(e instanceof DOMException ? 'MOL needs microphone permission to record.' : errorText(e));
+    }
+  };
+  const slots = SOUND_SLOTS.filter((s) => showExtras || !s.extra);
+  return (
+    <>
+      <div class="muted" style={{ fontSize: '11px', marginBottom: '6px' }}>
+        Pick a sound for each event, press Test to hear it, or load your own file. Your own sounds are private unless you choose to share
+        them.
+      </div>
+      {slots.map(({ id, label, voice }) => {
+        const choice = prefs.soundChoice?.[id] ?? '';
+        const src = soundSrc(id, choice || undefined);
+        return (
+          <div class="row sound-row" key={id} data-slot={id}>
+            <label class="check grow" style={{ minWidth: '190px' }}>
+              <input type="checkbox" checked={prefs.sounds[id] !== false} onChange={(e) => set((p) => (p.sounds[id] = (e.target as HTMLInputElement).checked))} />
+              {label}
+            </label>
+            <select class="input" style={{ width: '150px' }} aria-label={`Sound for ${label}`} value={choice} onChange={(e) => choose(id, (e.target as HTMLSelectElement).value || undefined)}>
+              <option value="">{hasBuiltIn(id) ? 'MOL default' : '(none)'}</option>
+              {lib.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {s.ownerId === me.value?.id ? (s.shared ? ' (mine, shared)' : ' (mine)') : ` (${userName(s.ownerId)})`}
+                </option>
+              ))}
+            </select>
+            <button class="btn" style={{ minWidth: 0 }} disabled={!src} aria-label={`Test ${label}`} onClick={() => playSrc(src)}>
+              ▶ Test
+            </button>
+            <button
+              class="btn"
+              style={{ minWidth: 0 }}
+              title="Load a sound file for this event"
+              onClick={() => {
+                target.current = id;
+                fileRef.current?.click();
+              }}
+            >
+              Load...
+            </button>
+            {voice && (
+              <button class="btn" style={{ minWidth: 0 }} disabled={!!recording} onClick={() => void record(id)}>
+                {recording?.slot === id ? `● ${recording.left}s` : '● Record'}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <div class="row" style={{ marginTop: '6px', flexWrap: 'wrap' }}>
+        <label class="check">
+          <input type="checkbox" checked={showExtras} onChange={(e) => setShowExtras((e.target as HTMLInputElement).checked)} />
+          Show extra sounds
+        </label>
+        <label class="check">
+          <input type="checkbox" checked={share} onChange={(e) => setShare((e.target as HTMLInputElement).checked)} />
+          Share sounds I load or record with everyone on MOL
+        </label>
+      </div>
+      <div class="muted" style={{ fontSize: '11px' }}>
+        WAV, MP3 or OGG, up to 10 seconds and 1 MB. Voice lines record up to 5 seconds.
+      </div>
+      {lib.some((s) => s.ownerId === me.value?.id || me.value?.isAdmin) && (
+        <fieldset class="group" style={{ marginTop: '6px' }}>
+          <legend>Sounds you can delete</legend>
+          {lib
+            .filter((s) => s.ownerId === me.value?.id || me.value?.isAdmin)
+            .map((s) => (
+              <div class="row" key={s.id}>
+                <span class="grow">
+                  {s.name} <span class="muted">({s.shared ? 'shared' : 'only you'}{s.ownerId !== me.value?.id ? `, ${userName(s.ownerId)}` : ''})</span>
+                </span>
+                <button class="btn" style={{ minWidth: 0 }} onClick={() => playSrc(libraryUrl(s.id))}>
+                  ▶
+                </button>
+                <button class="btn" style={{ minWidth: 0 }} onClick={() => void deleteLibraryItem(s.id).then(reload)}>
+                  Delete
+                </button>
+              </div>
+            ))}
+        </fieldset>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*,.wav,.mp3,.ogg"
+        hidden
+        onChange={(e) => {
+          const t = e.target as HTMLInputElement;
+          const f = t.files?.[0];
+          t.value = '';
+          if (f) void save(target.current, f, f.name.replace(/\.[^.]+$/, ''));
+        }}
+      />
+      <div class="ok">{msg}</div>
+    </>
+  );
+}
 interface SessionRow {
   id: string;
   device: string;
@@ -442,18 +523,7 @@ export function Prefs() {
             </fieldset>
           </>
         )}
-        {tab === 'sounds' &&
-          SOUND_LABELS.map(([id, label]) => (
-            <div class="row" key={id}>
-              <label class="check grow">
-                <input type="checkbox" checked={prefs.sounds[id]} onChange={(e) => set((p) => (p.sounds[id] = (e.target as HTMLInputElement).checked))} />
-                {label}
-              </label>
-              <button class="btn" style={{ minWidth: 0 }} onClick={() => playSound(id)}>
-                ▶
-              </button>
-            </div>
-          ))}
+        {tab === 'sounds' && <SoundsTab />}
         {tab === 'privacy' && (
           <>
             <div>People you have blocked can't see you online or send you IMs.</div>

@@ -1,0 +1,20 @@
+{
+  "ext": "mp3",
+  "slots": [
+    "door-open",
+    "door-close",
+    "im-receive",
+    "im-send",
+    "invite",
+    "moo",
+    "newmail",
+    "file",
+    "cash",
+    "voice-start",
+    "voice-end",
+    "voice-stop",
+    "drop",
+    "chat-in",
+    "warn"
+  ]
+}

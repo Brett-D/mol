@@ -129,6 +129,8 @@ resource site 'Microsoft.Web/sites@2023-12-01' = {
       healthCheckPath: '/api/health'
       appSettings: [
         { name: 'NODE_ENV', value: 'production' }
+        // App Service's front end is the one proxy in front of the app.
+        { name: 'TRUST_PROXY', value: '1' }
         { name: 'DATA_DIR', value: '/home/data' }
         { name: 'PUBLIC_URL', value: publicUrl }
         { name: 'STORAGE_ACCOUNT_URL', value: storage.properties.primaryEndpoints.blob }

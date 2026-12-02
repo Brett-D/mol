@@ -61,7 +61,11 @@ rule out a man-in-the-middle.
 - **Metadata:** who talks to whom and when, room names and members, message and file sizes, and IP addresses.
 - Typing indicators and presence.
 
-Your buddy list, groups, saved away messages and preferences are stored in an **encrypted vault**.
+- **The MOL Library**: icons, pictures/GIFs and sounds people upload to share (or keep as "Only me") are stored readable by the server, like buddy icons. The upload screens say so. Photos are re-encoded in the browser and JPEG metadata is stripped on the server, so GPS/EXIF data isn't shared. Pictures you send *inside* an IM are still end-to-end encrypted.
+
+Your buddy list, groups, saved away messages and preferences (including which sounds you picked) are stored in an **encrypted vault**. If the vault ever fails to decrypt, MOL stops signing in rather than starting over with an empty list, so a tampered vault can't silently reset your trusted keys.
+
+Signing out a device (or changing your password) also closes that device's live connection right away.
 
 ## Known limits
 

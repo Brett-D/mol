@@ -31,9 +31,10 @@ import {
   setSocket,
   sound,
   syncMissed,
+  unreadTotal,
 } from './chat.ts';
 import { connected, conversations, getIdentity, idleSince, me, resetState, setIdentity, showBalloon, signOnStage } from './store.ts';
-import { flushVault, loadVault, resetVaultState } from './vault.ts';
+import { flushVault, loadVault, resetVaultState, VaultLockedError } from './vault.ts';
 import { closeAll, openWin } from './windows.ts';
 
 let socket: Socket | null = null;
@@ -172,16 +173,22 @@ export async function signOn(screenName: string, password: string, remember: boo
   }
 }
 
-/** Signs back in silently if this device saved its keys and the session cookie is still valid. */
-export async function resume(): Promise<boolean> {
+/**
+ * Signs back in with this device's saved keys if the session cookie is still valid.
+ * opts carries the Sign On checkboxes so un-ticking them takes effect.
+ */
+export async function resume(opts: { remember?: boolean; auto?: boolean } = {}): Promise<boolean> {
   const saved = await loadIdentity();
   if (!saved) return false;
   try {
     const r = await get<{ me: Me }>('/api/me');
     if (r.me.id !== saved.userId) return false;
-    await start(r.me, identityFromRaw(saved.raw), true, false);
+    const remember = opts.remember ?? true;
+    if (opts.auto !== undefined) localStorage.setItem(AUTO_KEY, remember && opts.auto ? '1' : '0');
+    await start(r.me, identityFromRaw(saved.raw), remember, false);
     return true;
   } catch (e) {
+    if (e instanceof VaultLockedError) throw e;
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) await clearIdentity();
     return false;
   } finally {
@@ -195,18 +202,33 @@ async function start(m: Me, identity: Identity, remember: boolean, fresh: boolea
   rememberName(m.screenName);
   if (remember) await saveIdentity(m.id, m.screenName, identity);
   else await clearIdentity();
-  const hadVault = await loadVault();
+  let hadVault: boolean;
+  try {
+    hadVault = await loadVault();
+  } catch (e) {
+    // Fail closed: never continue with an empty buddy list and no trusted keys.
+    await post('/api/auth/logout').catch(() => undefined);
+    await clearIdentity();
+    resetChatState();
+    resetVaultState();
+    resetState();
+    throw e;
+  }
   await refreshUsers(fresh || !hadVault);
   await Promise.all([refreshConversations(), refreshBlocks()]);
   closeAll();
   openWin('buddylist');
   connect();
   trackIdle();
-  if (!fresh) void syncMissed(true).catch(() => undefined);
+  if (!fresh)
+    void syncMissed(true)
+      .then(() => unreadTotal() > 0 && sound('gotmail'))
+      .catch(() => undefined);
   void refreshMyJoins().then(finishPendingJoin);
   void processJoinRequests();
   void flushVault().catch(() => undefined);
   sound('door-open');
+  setTimeout(() => sound('welcome'), 700);
 }
 
 function connect(): void {
@@ -222,6 +244,7 @@ function connect(): void {
         .catch(() => undefined);
     },
     (on, code) => {
+      if (!on && connected.value && code !== 1000 && (code ?? 0) < 4001) sound('drop');
       connected.value = on;
       if (!on && code === 4001) void signOff(false);
     },
@@ -259,6 +282,7 @@ function trackIdle(): void {
 }
 
 export async function signOff(callServer = true): Promise<void> {
+  if (callServer && me.value) sound('goodbye');
   await flushVault().catch(() => undefined);
   if (callServer) await post('/api/auth/logout').catch(() => undefined);
   if (callServer) {

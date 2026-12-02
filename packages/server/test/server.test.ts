@@ -147,6 +147,20 @@ class Client {
   }
 }
 
+async function wrapsFor(member: Client, convId: string, target: Client) {
+  const keys: EpochKeyRow[] = (await member.req('GET', `/api/conversations/${convId}/keys`)).body;
+  const t = await member.keyFor(target.id);
+  const out = [];
+  for (const k of keys) {
+    try {
+      out.push({ epochId: k.epochId, keyVersion: t.keyVersion, wrapped: resealEpoch(k.wrapped, member.identity, t.boxPk) });
+    } catch {
+      /* placeholder epoch */
+    }
+  }
+  return out;
+}
+
 const admin = new Client('Admin Max');
 const alice = new Client('Alice');
 const bob = new Client('Bob B');
@@ -339,20 +353,6 @@ describe('room share links and auto-join', () => {
   const linkClient = new Client('Dana');
   const eve = new Client('Eve');
 
-  async function wrapsFor(member: Client, convId: string, target: Client) {
-    const keys: EpochKeyRow[] = (await member.req('GET', `/api/conversations/${convId}/keys`)).body;
-    const t = await member.keyFor(target.id);
-    const out = [];
-    for (const k of keys) {
-      try {
-        out.push({ epochId: k.epochId, keyVersion: t.keyVersion, wrapped: resealEpoch(k.wrapped, member.identity, t.boxPk) });
-      } catch {
-        /* placeholder epoch */
-      }
-    }
-    return out;
-  }
-
   it('lets someone join through a link, verified by a member who holds the secret', async () => {
     await admin.req('PUT', '/api/admin/settings', { signupMode: 'invite' });
     const room: Conversation = (
@@ -404,6 +404,102 @@ describe('room share links and auto-join', () => {
     await linkClient.req('POST', `/api/conversations/${lounge.id}/admit`, { userId: eve.id, wraps: await wrapsFor(linkClient, lounge.id, eve) });
     expect(await eve.readAll(lounge.id)).toEqual(['welcome to link room']);
     expect((await eve.req('GET', '/api/my-joins')).body).toEqual([]);
+  });
+
+  it('only lets admins add people to auto-join rooms without a request', async () => {
+    const id = randomId();
+    const room: Conversation = (
+      await admin.req('POST', '/api/conversations/room', {
+        name: 'Admin Lounge',
+        epoch: { id, wraps: [{ userId: admin.id, keyVersion: 1, wrapped: sealEpoch(newEpochKey(), 'x', id, admin.identity, admin.identity.boxPk) }] },
+      })
+    ).body;
+    const ep = await admin.rotate(room.id);
+    expect((await admin.send(room.id, ep, 'lounge hello')).status).toBe(200);
+    expect((await admin.req('POST', `/api/conversations/${room.id}/admit`, { userId: eve.id, wraps: await wrapsFor(admin, room.id, eve) })).status).toBe(404);
+    await admin.req('PATCH', `/api/admin/rooms/${room.id}`, { autoJoin: true });
+    expect((await admin.req('POST', `/api/conversations/${room.id}/admit`, { userId: eve.id, wraps: await wrapsFor(admin, room.id, eve) })).status).toBe(200);
+    expect(await eve.readAll(room.id)).toEqual(['lounge hello']);
+    expect((await eve.req('POST', `/api/conversations/${room.id}/admit`, { userId: linkClient.id, wraps: [] })).status).toBe(404);
+  });
+});
+
+describe('sessions and presence privacy', () => {
+  it('closes a live connection when its session is signed out elsewhere', async () => {
+    const pre = await new Client('x').req('POST', '/api/auth/prelogin', { screenName: 'Alice' });
+    const dev2 = new Client('Alice');
+    const { authKey } = deriveFromPassword('pw-Alice', pre.body.salt, pre.body.kdf, { allowWeak: true });
+    await dev2.req('POST', '/api/auth/login', { screenName: 'Alice', authKey: toB64(authKey), device: 'Second' });
+    const ws = await connect(dev2);
+    const closed = new Promise<number>((r) => ws.on('close', (code) => r(code)));
+    const sessions = (await alice.req('GET', '/api/sessions')).body as { id: string; device: string }[];
+    await alice.req('DELETE', `/api/sessions/${sessions.find((s) => s.device === 'Second')!.id}`);
+    expect(await closed).toBe(4001);
+  });
+
+  it('never leaks presence to a blocked user through profile updates', async () => {
+    const aws = await connect(alice);
+    await bob.req('PUT', `/api/blocks/${alice.id}`);
+    const bws = await connect(bob);
+    const got: any[] = [];
+    bws.on('message', (d) => got.push(JSON.parse(String(d))));
+    await alice.req('DELETE', '/api/icon');
+    await waitFor(() => got.some((m) => m.t === 'user' && m.user.id === alice.id));
+    expect(got.find((m) => m.t === 'user' && m.user.id === alice.id).user.presence.online).toBe(false);
+    await bob.req('DELETE', `/api/blocks/${alice.id}`);
+    aws.close();
+    bws.close();
+  });
+});
+
+describe('shared library', () => {
+  const gif = Buffer.from('47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b', 'hex');
+  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVEfmt '), Buffer.alloc(64)]);
+  const jpegWithExif = Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    Buffer.from([0xff, 0xe1, 0x00, 0x12]),
+    Buffer.from('Exif\0\0GPS-SECRET'),
+    Buffer.from([0xff, 0xdb, 0x00, 0x04, 0x01, 0x02]),
+    Buffer.from([0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0xff, 0xd9]),
+  ]);
+
+  it('lets anyone share icons, pictures and sounds that everyone can use', async () => {
+    const up = async (c: Client, kind: string, body: Buffer, name = 'x') =>
+      c.req('POST', `/api/library?kind=${kind}&name=${encodeURIComponent(name)}`, undefined, body);
+    const icon = await up(bob, 'icon', gif, 'Tiny dot');
+    expect(icon.status).toBe(200);
+    expect(icon.body).toMatchObject({ kind: 'icon', name: 'Tiny dot', mime: 'image/gif', ownerId: bob.id });
+    expect((await up(bob, 'sound', wav, 'Ding')).body.mime).toBe('audio/wav');
+    expect((await up(bob, 'sound', gif)).body.error).toBe('not_a_sound');
+    expect((await up(bob, 'icon', Buffer.from('<svg onload=alert(1)>'))).body.error).toBe('not_an_image');
+    expect((await up(bob, 'icon', Buffer.concat([gif, Buffer.alloc(300 * 1024)]))).status).toBe(413);
+
+    const pic = await up(bob, 'picture', jpegWithExif, 'Beach');
+    const data = await alice.req('GET', `/api/library/${pic.body.id}/data`);
+    expect(data.status).toBe(200);
+    expect(String(data.body).includes('GPS-SECRET')).toBe(false);
+
+    const list = (await alice.req('GET', '/api/library?kind=icon')).body;
+    expect(list.map((i: { name: string }) => i.name)).toContain('Tiny dot');
+    expect((await new Client('anon').req('GET', '/api/library')).status).toBe(401);
+
+    expect((await alice.req('DELETE', `/api/library/${icon.body.id}`)).status).toBe(403);
+    expect((await bob.req('DELETE', `/api/library/${icon.body.id}`)).status).toBe(200);
+    expect((await admin.req('DELETE', `/api/library/${pic.body.id}`)).status).toBe(200);
+    expect((await alice.req('GET', `/api/library/${pic.body.id}/data`)).status).toBe(404);
+  });
+
+  it('keeps "only me" items private and skips duplicate uploads', async () => {
+    const mine = await alice.req('POST', '/api/library?kind=icon&name=Secret&shared=0&category=Character', undefined, gif);
+    expect(mine.body).toMatchObject({ shared: false, category: 'Character' });
+    const again = await alice.req('POST', '/api/library?kind=icon&name=Again&shared=0', undefined, gif);
+    expect(again.body).toMatchObject({ id: mine.body.id, duplicate: true });
+    expect((await alice.req('GET', '/api/library?kind=icon')).body.map((i: { id: string }) => i.id)).toContain(mine.body.id);
+    expect((await bob.req('GET', '/api/library?kind=icon')).body.map((i: { id: string }) => i.id)).not.toContain(mine.body.id);
+    expect((await bob.req('GET', `/api/library/${mine.body.id}/data`)).status).toBe(404);
+    expect((await alice.req('GET', `/api/library/${mine.body.id}/data`)).status).toBe(200);
+    const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(40)]);
+    expect((await alice.req('POST', '/api/library?kind=sound&name=Welcome&shared=0', undefined, webm)).body.mime).toBe('audio/webm');
   });
 });
 

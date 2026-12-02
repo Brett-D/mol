@@ -29,8 +29,14 @@ export function SignOn() {
     if (useSaved) {
       setError('');
       signOnStage.value = 'Connecting...';
-      const ok = await resume().finally(() => (signOnStage.value = null));
-      if (!ok) setError('Please enter your password.');
+      try {
+        const ok = await resume({ remember, auto });
+        if (!ok) setError('Please enter your password.');
+      } catch (err) {
+        setError(errorText(err));
+      } finally {
+        signOnStage.value = null;
+      }
       return;
     }
     if (!name.trim() || !password) {

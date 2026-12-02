@@ -5,7 +5,15 @@ import { defaultVault, getIdentity, keyChanged, me, type Vault, vault } from './
 
 let version = 0;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** Edits not yet confirmed by the server. They stay queued until a save succeeds. */
 let pending: ((v: Vault) => Vault)[] = [];
+let flushing: Promise<void> | null = null;
+
+export class VaultLockedError extends Error {
+  constructor() {
+    super("Your buddy list and trusted keys couldn't be unlocked, so MOL stopped to keep them safe. Please contact a MOL admin.");
+  }
+}
 
 function migrate(v: Partial<Vault>): Vault {
   const d = defaultVault();
@@ -16,19 +24,22 @@ function migrate(v: Partial<Vault>): Vault {
   } as Vault;
 }
 
-export async function loadVault(): Promise<boolean> {
+/** Fetches and decrypts the server copy. Throws VaultLockedError rather than silently starting over. */
+async function fetchVault(): Promise<Vault | null> {
   const r = await get<{ vault: string | null; version: number }>('/api/vault');
   version = r.version;
-  if (!r.vault) {
-    vault.value = defaultVault();
-    return false;
-  }
+  if (!r.vault) return null;
   try {
-    vault.value = migrate(openVault<Vault>(r.vault, vaultKey(getIdentity())));
+    return migrate(openVault<Vault>(r.vault, vaultKey(getIdentity())));
   } catch {
-    vault.value = defaultVault();
+    throw new VaultLockedError();
   }
-  return true;
+}
+
+export async function loadVault(): Promise<boolean> {
+  const v = await fetchVault();
+  vault.value = v ?? defaultVault();
+  return !!v;
 }
 
 /** Applies a change locally right away and saves the encrypted vault shortly after. */
@@ -36,38 +47,47 @@ export function updateVault(fn: (v: Vault) => Vault): void {
   vault.value = fn(structuredClone(vault.value));
   pending.push(fn);
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => void flushVault(), 600);
+  saveTimer = setTimeout(() => void flushVault().catch(() => undefined), 600);
 }
 
-export async function flushVault(): Promise<void> {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  if (!me.value) return;
-  const fns = pending;
-  pending = [];
-  if (!fns.length) return;
-  const key = vaultKey(getIdentity());
-  for (let attempt = 0; attempt < 3; attempt++) {
+async function saveOnce(): Promise<void> {
+  for (let attempt = 0; attempt < 5 && pending.length && me.value; attempt++) {
+    const count = pending.length;
+    const key = vaultKey(getIdentity());
     try {
       const r = await put<{ version: number }>('/api/vault', { vault: sealVault(vault.value, key), version });
       version = r.version;
+      pending.splice(0, count);
+      if (pending.length) continue;
       return;
     } catch (e) {
       if (!(e instanceof ApiError) || e.code !== 'vault_conflict') throw e;
-      // Another device saved first: reload theirs and replay our changes on top.
-      await loadVault();
-      let v = vault.value;
-      for (const fn of fns) v = fn(structuredClone(v));
+      // Another device saved first: start from theirs and replay every edit we still have queued.
+      const base = (await fetchVault()) ?? defaultVault();
+      let v = base;
+      for (const fn of pending) v = fn(structuredClone(v));
       vault.value = v;
     }
   }
 }
 
+/** Saves queued edits. Calls are serialized; a failure keeps the edits queued for the next try. */
+export function flushVault(): Promise<void> {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  const run = (flushing ?? Promise.resolve()).catch(() => undefined).then(saveOnce);
+  flushing = run.finally(() => {
+    if (flushing === run) flushing = null;
+  });
+  return run;
+}
+
 export function resetVaultState(): void {
   version = 0;
   pending = [];
+  flushing = null;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
 }

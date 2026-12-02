@@ -170,6 +170,41 @@ test('cancelling the file picker never leaves windows stuck', async () => {
   await im.getByRole('textbox', { name: 'Message' }).fill('');
 });
 
+test('buddy icon picker: popular page, batch upload with captions, private by default', async () => {
+  await max.getByRole('button', { name: 'Start' }).click();
+  await max.getByRole('button', { name: 'Profile & Buddy Icon' }).click();
+  const prof = win(max, 'profile');
+  await prof.getByRole('button', { name: 'Buddy Icon' }).click();
+  await expect(prof.getByRole('heading', { name: 'Most Popular Buddy Icons' })).toBeVisible();
+  const allRow = prof.locator('[data-section="All Buddy Icons"] .bi-caption');
+  await expect(allRow.first()).toHaveText('Paintball Buddy');
+  await expect(allRow.nth(5)).toHaveText('Punk Band');
+
+  await prof.getByRole('button', { name: 'Batch upload...' }).click();
+  const icon = (n: string) => fs.readFileSync(path.resolve(`packages/web/public/buddyicons/${n}.gif`));
+  await prof.locator('input[data-batch=files]').setInputFiles([
+    { name: 'Surf Buddy.gif', mimeType: 'image/gif', buffer: icon('duck') },
+    { name: 'Night_Owl.gif', mimeType: 'image/gif', buffer: icon('moon') },
+    { name: 'copy of duck.gif', mimeType: 'image/gif', buffer: icon('duck') },
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') },
+  ]);
+  await expect(prof.locator('.batch-item')).toHaveCount(2);
+  await expect(prof.locator('.batch-skipped summary')).toContainText('2 files skipped');
+  await expect(prof.getByLabel('Caption for Surf Buddy.gif')).toHaveValue('Surf Buddy');
+  await expect(prof.getByLabel('Caption for Night_Owl.gif')).toHaveValue('Night Owl');
+  await prof.getByLabel('Caption for Night_Owl.gif').fill('Hoot Hoot');
+  await prof.getByRole('button', { name: 'Upload 2 icons' }).click();
+  await expect(prof.locator('[data-batch-result]')).toContainText('Uploaded 2');
+  await expect(prof.locator('[data-section="My Icons"] .bi-caption')).toHaveText(['Hoot Hoot', 'Surf Buddy']);
+  await prof.locator('[data-section="My Icons"] .bi-tile').first().click();
+  await expect(prof.locator('.ok').last()).toContainText('Hoot Hoot');
+  await prof.locator('button.btn', { hasText: 'Close' }).last().click();
+
+  // "Only me" icons don't show up for friends.
+  const items = await bob.evaluate(async () => (await (await fetch('/api/library?kind=icon')).json()).map((i: { name: string }) => i.name));
+  expect(items).not.toContain('Hoot Hoot');
+});
+
 test('a second device sees the full encrypted history', async () => {
   const { ctx, page } = await newUser(browser);
   await page.goto('/');

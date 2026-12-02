@@ -6,8 +6,8 @@ import { getSetting, setSetting, tx } from '../db.ts';
 import { type Ctx, getUser, requireAdmin } from '../session.ts';
 import { fail, newToken, sha256 } from '../util.ts';
 import { signupMode } from './auth.ts';
-import { deleteConversation, queueAutoJoins } from './convs.ts';
-import { publicUser } from './social.ts';
+import { deleteConversation } from './convs.ts';
+import { broadcastUser } from './social.ts';
 
 export function adminRoutes(app: FastifyInstance, ctx: Ctx): void {
   const { db, hub, cfg } = ctx;
@@ -37,7 +37,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx): void {
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
       hub.disconnect(id, 4003, 'account disabled');
     }
-    hub.broadcast({ t: 'user', user: publicUser(ctx, getUser(db, id)!, null) });
+    broadcastUser(ctx, getUser(db, id)!);
     return { ok: true };
   });
 
@@ -136,14 +136,6 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx): void {
     return { ok: true };
   });
 
-  app.post('/api/admin/rooms/:id/add-everyone', async (req) => {
-    requireAdmin(ctx, req);
-    const convId = (req.params as { id: string }).id;
-    if (!db.prepare(`SELECT 1 FROM conversations WHERE id = ? AND type = 'room'`).get(convId)) fail(404, 'no_such_room');
-    const ids = (db.prepare('SELECT id FROM users WHERE disabled = 0').all() as { id: string }[]).map((r) => r.id);
-    queueAutoJoins(ctx, ids, [convId]);
-    return { ok: true };
-  });
 
   app.get('/api/admin/stats', async (req) => {
     requireAdmin(ctx, req);

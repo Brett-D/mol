@@ -3,7 +3,7 @@ import type { Identity } from '@mol/shared/crypto';
 import type { Content } from '@mol/shared/content';
 import type { Conversation, Me, PublicUser, RoomInvite } from '@mol/shared/protocol';
 import type { Rich } from '@mol/shared/rich';
-import type { SoundName } from '../lib/sounds.ts';
+import { SOUND_SLOTS, type SoundName } from '../lib/sounds.ts';
 
 export type Mode = 'xp' | 'messenger';
 
@@ -37,6 +37,8 @@ export function suggestedMode(): Mode {
 
 export interface Prefs {
   sounds: Record<SoundName, boolean>;
+  /** Shared-library sound chosen for each event (library item id); default MOL sound when unset. */
+  soundChoice?: Partial<Record<SoundName, string>>;
   font: { font?: Rich['runs'][number]['font']; size?: number; color?: string };
   timestamps: boolean;
   notify: boolean;
@@ -69,15 +71,7 @@ export function defaultVault(): Vault {
       { title: 'Sleeping', rich: { runs: [{ text: 'zzz... Sleeping. Leave a message, %n!' }] } },
     ],
     prefs: {
-      sounds: {
-        'door-open': true,
-        'door-close': true,
-        'im-receive': true,
-        'im-send': true,
-        invite: true,
-        file: true,
-        warn: true,
-      },
+      sounds: Object.fromEntries(SOUND_SLOTS.map((s) => [s.id, true])) as Record<SoundName, boolean>,
       font: {},
       timestamps: false,
       notify: true,
@@ -149,6 +143,7 @@ export function resetState(): void {
   conversations.value = new Map();
   invites.value = [];
   myJoins.value = [];
+  balloons.value = [];
   typing.value = new Map();
   blocks.value = new Set();
   keyChanged.value = new Set();

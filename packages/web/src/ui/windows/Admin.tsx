@@ -2,7 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { SignupMode } from '@mol/shared/protocol';
 import { api, del, errorText, get, post, put } from '../../lib/api.ts';
 import { formatBytes } from '../../lib/files.ts';
-import { me } from '../../state/store.ts';
+import { me, userName } from '../../state/store.ts';
+import { addEveryone } from '../../state/chat.ts';
 import { fmtAgo, useClose } from '../components/common.tsx';
 
 interface AdminUser {
@@ -28,7 +29,8 @@ const copy = (s: string) => void navigator.clipboard?.writeText(s).catch(() => u
 
 export function Admin() {
   const close = useClose();
-  const [tab, setTab] = useState<'users' | 'invites' | 'signup' | 'rooms' | 'storage'>('users');
+  const [tab, setTab] = useState<'users' | 'invites' | 'signup' | 'rooms' | 'library' | 'storage'>('users');
+  const [lib, setLib] = useState<{ id: string; kind: string; name: string; ownerId: string; size: number; mime: string }[]>([]);
   const [rooms, setRooms] = useState<{ id: string; name: string; members: number; autoJoin: boolean }[]>([]);
   const [list, setList] = useState<AdminUser[]>([]);
   const [inv, setInv] = useState<Invite[]>([]);
@@ -45,6 +47,7 @@ export function Admin() {
       if (tab === 'signup') setSettings(await get('/api/admin/settings'));
       if (tab === 'storage') setStats(await get('/api/admin/stats'));
       if (tab === 'rooms') setRooms(await get('/api/admin/rooms'));
+      if (tab === 'library') setLib(await get('/api/library'));
     } catch (e) {
       setMsg(errorText(e));
     }
@@ -67,9 +70,9 @@ export function Admin() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div class="tabs">
-        {(['users', 'invites', 'signup', 'rooms', 'storage'] as const).map((t) => (
+        {(['users', 'invites', 'signup', 'rooms', 'library', 'storage'] as const).map((t) => (
           <button key={t} class={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-            {{ users: 'Users', invites: 'Invites', signup: 'Sign-up', rooms: 'Rooms', storage: 'Storage' }[t]}
+            {{ users: 'Users', invites: 'Invites', signup: 'Sign-up', rooms: 'Rooms', library: 'Library', storage: 'Storage' }[t]}
           </button>
         ))}
       </div>
@@ -243,7 +246,7 @@ export function Admin() {
           <>
             <div>
               Everyone who signs up joins <b>auto-join</b> rooms automatically. A member's MOL lets them in (with the room's history) the next
-              time a member is online. Only room names and member counts are visible here; messages stay encrypted.
+              time a member is online. "Add everyone now" adds existing members from your browser (you need to be in the room). Only room names and member counts are visible here; messages stay encrypted.
             </div>
             <table class="grid">
               <thead>
@@ -268,7 +271,12 @@ export function Admin() {
                       />
                     </td>
                     <td>
-                      <button class="btn" style={{ minWidth: 0 }} onClick={() => void act(() => post(`/api/admin/rooms/${r.id}/add-everyone`), 'Everyone will be added as members come online.')}>
+                      <button class="btn" style={{ minWidth: 0 }} onClick={() =>
+                          void act(async () => {
+                            const res = await addEveryone(r.id);
+                            setMsg(`Added ${res.added} people${res.failed ? `; ${res.failed} could not be added` : ''}.`);
+                          })
+                        }>
                         Add everyone now
                       </button>
                     </td>
@@ -284,6 +292,43 @@ export function Admin() {
               </tbody>
             </table>
           </>
+        )}
+        {tab === 'library' && (
+          <table class="grid">
+            <thead>
+              <tr>
+                <th />
+                <th>Name</th>
+                <th>Type</th>
+                <th>From</th>
+                <th>Size</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {lib.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.kind !== 'sound' ? <img src={`/api/library/${i.id}/data`} width={32} height={32} style={{ objectFit: 'cover' }} alt="" /> : '♪'}</td>
+                  <td>{i.name}</td>
+                  <td>{i.kind}</td>
+                  <td>{userName(i.ownerId)}</td>
+                  <td>{formatBytes(i.size)}</td>
+                  <td>
+                    <button class="btn" style={{ minWidth: 0 }} onClick={() => confirm(`Remove "${i.name}" for everyone?`) && void act(() => del(`/api/library/${i.id}`), 'Removed.')}>
+                      Remove
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {!lib.length && (
+                <tr>
+                  <td colSpan={6} class="muted">
+                    Nothing has been shared yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         )}
         {tab === 'storage' && stats && (
           <>

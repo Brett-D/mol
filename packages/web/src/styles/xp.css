@@ -1564,3 +1564,209 @@ table.grid td {
   height: 14px;
   background: linear-gradient(180deg, #3682e5, #2157d6);
 }
+
+/* ---------- Shared library picker ---------- */
+.picker.library {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+}
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+}
+.lib-grid button {
+  border: 1px solid #aca899;
+  background: #fff;
+  padding: 2px;
+  aspect-ratio: 1;
+  cursor: pointer;
+}
+.lib-grid button:hover {
+  border-color: #316ac5;
+}
+.lib-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- "Most Popular Buddy Icons" picker ---------- */
+.bi-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #fff;
+  padding: 8px;
+  font-family: 'MS Sans Serif', 'Microsoft Sans Serif', Tahoma, sans-serif;
+}
+.bi-page h2 {
+  margin: 0;
+  text-align: center;
+  font: bold 18px Arial, Tahoma, sans-serif;
+}
+.bi-section h3 {
+  margin: 0 0 4px;
+  font: bold 13px Arial, Tahoma, sans-serif;
+}
+.bi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 92px);
+  gap: 6px;
+}
+.bi-tile-wrap {
+  position: relative;
+}
+.bi-tile {
+  width: 92px;
+  height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 2px 6px;
+  border: 0;
+  background: #cccccc;
+  cursor: pointer;
+  color: #000;
+}
+.bi-tile:hover,
+.bi-tile:focus-visible {
+  outline: 2px solid #316ac5;
+  outline-offset: -2px;
+}
+.bi-tile img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+/* Crisp Windows-bitmap-style caption with the first letter underlined. */
+.bi-caption {
+  font: 13px/1.15 'MS Sans Serif', 'Microsoft Sans Serif', Tahoma, sans-serif;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  text-align: center;
+  overflow: hidden;
+  max-height: 2.4em;
+  word-break: break-word;
+}
+.bi-caption::first-letter {
+  text-decoration: underline;
+}
+.bi-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #888;
+  background: #fff;
+  font-size: 10px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+.bi-more {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+/* Buddy icons of any size (e.g. 50x50 or 54x56 tiles) fit the 48x48 slot without distortion. */
+.bi-tile img,
+.icon-pane img,
+.tree .buddy .bi,
+.room-people img,
+img.bi-fit {
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.batch .drop-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  border: 2px dashed #7f9db9;
+  background: #f6f9ff;
+  justify-content: center;
+}
+.batch .drop-zone.over {
+  border-color: #316ac5;
+  background: #dce8fb;
+}
+.batch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 6px;
+  max-height: 320px;
+  overflow: auto;
+}
+.batch-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 3px 3px;
+  background: #cccccc;
+}
+.batch-item img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.batch-item .input {
+  min-height: 0;
+  font-size: 11px;
+  padding: 1px 3px;
+}
+.batch-item.ok {
+  background: #cfe9c8;
+}
+.batch-item.error {
+  background: #f3c9c9;
+}
+.batch-badge {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 10px;
+  background: #fff;
+  padding: 0 3px;
+}
+.batch-badge.ok {
+  color: #070;
+}
+.batch-badge.err {
+  color: #c00;
+}
+.batch-progress {
+  height: 14px;
+  border: 1px solid #7f9db9;
+  background: #fff;
+  margin-top: 6px;
+  padding: 1px;
+}
+.batch-progress div {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #2fb32f 0 8px, transparent 8px 10px);
+}
+.batch-skipped ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  max-height: 100px;
+  overflow: auto;
+  font-size: 11px;
+}
+
+.sound-row {
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+

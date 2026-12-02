@@ -25,7 +25,8 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
       return;
     }
     const userId = auth.user.id;
-    const first = hub.add(userId, socket);
+    const sessionId = auth.sessionId;
+    const first = hub.add(userId, socket, sessionId);
     socket.send(JSON.stringify({ t: 'hello', me: toMe(db, auth.user) }));
     if (first) hub.broadcastPresence(userId);
 
@@ -33,6 +34,8 @@ export function wsRoutes(app: FastifyInstance, ctx: Ctx): void {
     socket.on('pong', () => (alive = true));
     const beat = setInterval(() => {
       if (!alive) return socket.terminate();
+      // Revoked or expired sessions lose their live connection too.
+      if (!db.prepare('SELECT 1 FROM sessions WHERE id = ?').get(sessionId)) return socket.close(4001, 'session ended');
       alive = false;
       socket.ping();
     }, 30_000);

@@ -15,6 +15,8 @@ export interface Config {
   secureCookies: boolean;
   production: boolean;
   logLevel: string;
+  /** Proxy hops to trust for the client IP (X-Forwarded-For). 0 when serving directly; 1 behind Azure App Service. */
+  trustProxy: number;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -35,6 +37,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     secureCookies: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : production,
     production,
     logLevel: env.LOG_LEVEL || (production ? 'info' : 'warn'),
+    trustProxy: Number(env.TRUST_PROXY || 0) || 0,
     ...overrides,
   };
 }

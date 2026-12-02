@@ -25,7 +25,7 @@ import {
   type UserRow,
 } from '../session.ts';
 import { fail, hashSecret, newId, RateLimiter, sha256, verifySecret } from '../util.ts';
-import { publicUser } from './social.ts';
+import { broadcastUser } from './social.ts';
 import { queueAutoJoins, validLink } from './convs.ts';
 
 const DEFAULT_KDF = { alg: 'argon2id13', ops: 3, mem: 64 * 1024 * 1024 };
@@ -129,7 +129,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
     });
     startSession(ctx, reply, id, b.device, b.remember);
     const user = getUser(db, id)!;
-    ctx.hub.broadcast({ t: 'user', user: publicUser(ctx, user, null) });
+    broadcastUser(ctx, user);
     queueAutoJoins(ctx, [id]);
     return { me: toMe(db, user) };
   });
@@ -159,7 +159,10 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
 
   app.post('/api/auth/logout', async (req, reply) => {
     const a = sessionFromToken(ctx, req.cookies[COOKIE]);
-    if (a) db.prepare('DELETE FROM sessions WHERE id = ?').run(a.sessionId);
+    if (a) {
+      db.prepare('DELETE FROM sessions WHERE id = ?').run(a.sessionId);
+      ctx.hub.disconnectSessions([a.sessionId]);
+    }
     clearSessionCookie(ctx, reply);
     return { ok: true };
   });
@@ -181,7 +184,9 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
       b.wrappedKeys,
       a.user.id,
     );
+    const others = (db.prepare('SELECT id FROM sessions WHERE user_id = ? AND id != ?').all(a.user.id, a.sessionId) as { id: string }[]).map((r) => r.id);
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(a.user.id, a.sessionId);
+    ctx.hub.disconnectSessions(others);
     return { ok: true };
   });
 
@@ -264,9 +269,10 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
       u.id,
     );
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+    ctx.hub.disconnect(u.id);
     startSession(ctx, reply, u.id, 'Browser', false);
     const fresh = getUser(db, u.id)!;
-    ctx.hub.broadcast({ t: 'user', user: publicUser(ctx, fresh, null) });
+    broadcastUser(ctx, fresh);
     return { me: toMe(db, fresh) };
   });
 
@@ -286,7 +292,9 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
 
   app.delete('/api/sessions/:id', async (req) => {
     const a = requireUser(ctx, req);
-    db.prepare('DELETE FROM sessions WHERE id = ? AND user_id = ?').run((req.params as { id: string }).id, a.user.id);
+    const id = (req.params as { id: string }).id;
+    db.prepare('DELETE FROM sessions WHERE id = ? AND user_id = ?').run(id, a.user.id);
+    ctx.hub.disconnectSessions([id]);
     return { ok: true };
   });
 }

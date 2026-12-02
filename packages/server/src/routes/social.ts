@@ -19,6 +19,11 @@ export function publicUser(ctx: Ctx, u: UserRow, viewerId: string | null): Publi
   };
 }
 
+/** Tells everyone online about a profile/icon/admin change, with presence filtered for each viewer. */
+export function broadcastUser(ctx: Ctx, u: UserRow): void {
+  ctx.hub.broadcastEach((viewer) => ({ t: 'user', user: publicUser(ctx, u, viewer) }));
+}
+
 function sniffImage(buf: Buffer): string | null {
   if (buf.subarray(0, 6).toString('latin1') === 'GIF89a' || buf.subarray(0, 6).toString('latin1') === 'GIF87a')
     return 'image/gif';
@@ -70,7 +75,7 @@ export function socialRoutes(app: FastifyInstance, ctx: Ctx): void {
       a.user.id,
     );
     const u = getUser(db, a.user.id)!;
-    hub.broadcast({ t: 'user', user: publicUser(ctx, u, null) });
+    broadcastUser(ctx, u);
     return { iconVersion: u.icon_version };
   });
 
@@ -79,7 +84,7 @@ export function socialRoutes(app: FastifyInstance, ctx: Ctx): void {
     db.prepare('UPDATE users SET icon = NULL, icon_type = NULL, icon_version = icon_version + 1 WHERE id = ?').run(
       a.user.id,
     );
-    hub.broadcast({ t: 'user', user: publicUser(ctx, getUser(db, a.user.id)!, null) });
+    broadcastUser(ctx, getUser(db, a.user.id)!);
     return { ok: true };
   });
 

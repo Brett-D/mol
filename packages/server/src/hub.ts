@@ -12,11 +12,13 @@ export interface UserStatus {
 /** Tracks live WebSocket connections, presence and away/idle state. */
 export class Hub {
   private conns = new Map<string, Set<WebSocket>>();
+  private sessions = new Map<WebSocket, string>();
   private status = new Map<string, UserStatus>();
 
   constructor(private db: Db) {}
 
-  add(userId: string, ws: WebSocket): boolean {
+  add(userId: string, ws: WebSocket, sessionId?: string): boolean {
+    if (sessionId) this.sessions.set(ws, sessionId);
     let set = this.conns.get(userId);
     const first = !set || set.size === 0;
     if (!set) {
@@ -32,6 +34,7 @@ export class Hub {
     const set = this.conns.get(userId);
     if (!set) return false;
     set.delete(ws);
+    this.sessions.delete(ws);
     if (set.size === 0) {
       this.conns.delete(userId);
       this.status.delete(userId);
@@ -88,6 +91,17 @@ export class Hub {
       this.send(viewer, { t: 'presence', userId, presence: this.presence(userId, viewer) });
     }
     this.send(userId, { t: 'presence', userId, presence: this.presence(userId, userId) });
+  }
+
+  /** Closes the sockets belonging to these sessions (after logout or revocation). */
+  disconnectSessions(sessionIds: string[], code = 4001, reason = 'signed off'): void {
+    const ids = new Set(sessionIds);
+    for (const [ws, sid] of this.sessions) if (ids.has(sid)) ws.close(code, reason);
+  }
+
+  /** Sends a per-viewer message to everyone online (so blocked peers get filtered presence). */
+  broadcastEach(make: (viewerId: string) => ServerWsMsg): void {
+    for (const id of this.conns.keys()) this.send(id, make(id));
   }
 
   disconnect(userId: string, code = 4001, reason = 'signed off'): void {

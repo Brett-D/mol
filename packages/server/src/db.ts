@@ -137,6 +137,21 @@ CREATE TABLE IF NOT EXISTS room_links (
   expires_at INTEGER NOT NULL,
   revoked INTEGER NOT NULL DEFAULT 0
 );
+-- Shared library: icons, pictures/GIFs and sounds that everyone on MOL can use (deliberately not E2E).
+CREATE TABLE IF NOT EXISTS library (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  shared INTEGER NOT NULL DEFAULT 1,
+  category TEXT,
+  hash TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS library_owner_hash ON library(owner_id, hash);
+CREATE INDEX IF NOT EXISTS library_kind ON library(kind, created_at);
 -- People waiting to be let into a room. A member's client verifies and admits them (the server can't, it has no keys).
 CREATE TABLE IF NOT EXISTS join_requests (
   conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,

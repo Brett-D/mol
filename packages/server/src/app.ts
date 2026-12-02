@@ -12,6 +12,7 @@ import { createPush } from './push.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { adminSetupCode, authRoutes, hasAdmin } from './routes/auth.ts';
 import { convRoutes } from './routes/convs.ts';
+import { libraryRoutes } from './routes/library.ts';
 import { socialRoutes } from './routes/social.ts';
 import type { Ctx } from './session.ts';
 import { HttpError, newToken } from './util.ts';
@@ -34,7 +35,8 @@ function initSettings(db: Db, cfg: Config): void {
 export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore } = {}): Promise<BuiltApp> {
   const app = Fastify({
     logger: { level: cfg.logLevel },
-    trustProxy: true,
+    // Trust only the configured number of proxy hops (Azure's front end), never arbitrary X-Forwarded-For.
+    trustProxy: cfg.trustProxy > 0 ? (_addr: string, hop: number) => hop < cfg.trustProxy : false,
     bodyLimit: 1024 * 1024,
   });
   const db = opts.db ?? openDb(cfg.dataDir);
@@ -60,7 +62,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
 
   app.addContentTypeParser(
-    ['application/octet-stream', 'image/gif', 'image/png', 'image/jpeg', 'image/webp'],
+    ['application/octet-stream', 'image/gif', 'image/png', 'image/jpeg', 'image/webp', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/ogg'],
     { parseAs: 'buffer' },
     (_req, body, done) => done(null, body),
   );
@@ -77,7 +79,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
-    "media-src 'self' blob:",
+    "media-src 'self' blob: data:",
     `connect-src 'self' ${store.origin ?? ''}`.trim(),
     "worker-src 'self'",
     "manifest-src 'self'",
@@ -90,7 +92,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   app.addHook('onSend', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
-    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     if (cfg.secureCookies) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     if (!reply.hasHeader('Content-Security-Policy')) reply.header('Content-Security-Policy', csp);
     if (req.url.startsWith('/api/') && !reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'no-store');
@@ -111,6 +113,7 @@ export async function buildApp(cfg: Config, opts: { db?: Db; store?: FileStore }
   socialRoutes(app, ctx);
   convRoutes(app, ctx);
   adminRoutes(app, ctx);
+  libraryRoutes(app, ctx);
   wsRoutes(app, ctx);
 
   if (fs.existsSync(path.join(cfg.webDist, 'index.html'))) {

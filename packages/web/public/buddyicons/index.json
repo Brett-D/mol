@@ -1,1 +1,408 @@
-{"icons": ["smiley", "cool", "cat", "dog", "frog", "ghost", "alien", "robot", "pizza", "coffee", "rocket", "heart", "star", "sun", "moon", "fish", "duck", "music", "ball", "gamepad", "storm", "cactus", "pumpkin", "rainbow", "icecream", "bunny"]}
+{
+  "categories": [
+    {
+      "id": "popular",
+      "title": "Most Popular"
+    },
+    {
+      "id": "character",
+      "title": "Character Buddy Icons"
+    },
+    {
+      "id": "girly",
+      "title": "Girly Buddy Icons"
+    },
+    {
+      "id": "funny",
+      "title": "Funny Buddy Icons"
+    },
+    {
+      "id": "animals",
+      "title": "Animal Buddy Icons"
+    },
+    {
+      "id": "scenes",
+      "title": "Cool Stuff & Scenes"
+    }
+  ],
+  "icons": [
+    {
+      "id": "smiley",
+      "caption": "Smiley",
+      "category": "funny",
+      "popular": true
+    },
+    {
+      "id": "cool",
+      "caption": "Too Cool",
+      "category": "funny",
+      "popular": true
+    },
+    {
+      "id": "cat",
+      "caption": "Kitty Cat",
+      "category": "animals"
+    },
+    {
+      "id": "dog",
+      "caption": "Puppy",
+      "category": "animals"
+    },
+    {
+      "id": "frog",
+      "caption": "Froggy",
+      "category": "animals"
+    },
+    {
+      "id": "ghost",
+      "caption": "Boo!",
+      "category": "character"
+    },
+    {
+      "id": "alien",
+      "caption": "Little Alien",
+      "category": "character"
+    },
+    {
+      "id": "robot",
+      "caption": "Robot",
+      "category": "character"
+    },
+    {
+      "id": "pizza",
+      "caption": "Pizza Slice",
+      "category": "scenes"
+    },
+    {
+      "id": "coffee",
+      "caption": "Coffee Break",
+      "category": "scenes"
+    },
+    {
+      "id": "rocket",
+      "caption": "Blast Off",
+      "category": "scenes"
+    },
+    {
+      "id": "heart",
+      "caption": "Beating Heart",
+      "category": "girly"
+    },
+    {
+      "id": "star",
+      "caption": "Twinkle Star",
+      "category": "scenes"
+    },
+    {
+      "id": "sun",
+      "caption": "Sunshine",
+      "category": "scenes"
+    },
+    {
+      "id": "moon",
+      "caption": "Goodnight Moon",
+      "category": "scenes"
+    },
+    {
+      "id": "fish",
+      "caption": "Goldfish",
+      "category": "animals"
+    },
+    {
+      "id": "duck",
+      "caption": "Rubber Ducky",
+      "category": "animals"
+    },
+    {
+      "id": "music",
+      "caption": "Music Notes",
+      "category": "scenes"
+    },
+    {
+      "id": "ball",
+      "caption": "Soccer Ball",
+      "category": "scenes"
+    },
+    {
+      "id": "gamepad",
+      "caption": "Game On",
+      "category": "scenes"
+    },
+    {
+      "id": "storm",
+      "caption": "Thunderstorm",
+      "category": "scenes"
+    },
+    {
+      "id": "cactus",
+      "caption": "Cactus Bloom",
+      "category": "scenes"
+    },
+    {
+      "id": "pumpkin",
+      "caption": "Jack-o'-Lantern",
+      "category": "scenes"
+    },
+    {
+      "id": "rainbow",
+      "caption": "Rainbow",
+      "category": "girly"
+    },
+    {
+      "id": "icecream",
+      "caption": "Ice Cream",
+      "category": "girly"
+    },
+    {
+      "id": "bunny",
+      "caption": "Bunny",
+      "category": "animals"
+    },
+    {
+      "id": "taken",
+      "caption": "Taken",
+      "category": "girly",
+      "popular": true
+    },
+    {
+      "id": "first-kiss",
+      "caption": "First Kiss",
+      "category": "girly",
+      "popular": true
+    },
+    {
+      "id": "shooting-star",
+      "caption": "Shooting Star",
+      "category": "scenes",
+      "popular": true
+    },
+    {
+      "id": "blob",
+      "caption": "Blob Monster",
+      "category": "character"
+    },
+    {
+      "id": "ninja",
+      "caption": "Ninja",
+      "category": "character",
+      "popular": true
+    },
+    {
+      "id": "pirate",
+      "caption": "Pirate",
+      "category": "character"
+    },
+    {
+      "id": "robot-dj",
+      "caption": "Robot DJ",
+      "category": "character"
+    },
+    {
+      "id": "skater",
+      "caption": "Skater",
+      "category": "character"
+    },
+    {
+      "id": "wizard",
+      "caption": "Wizard",
+      "category": "character"
+    },
+    {
+      "id": "alien-tourist",
+      "caption": "Alien Tourist",
+      "category": "character"
+    },
+    {
+      "id": "zombie",
+      "caption": "Cute Zombie",
+      "category": "character"
+    },
+    {
+      "id": "sparkle-heart",
+      "caption": "Sparkle Heart",
+      "category": "girly"
+    },
+    {
+      "id": "butterfly",
+      "caption": "Butterfly",
+      "category": "girly"
+    },
+    {
+      "id": "glitter-star",
+      "caption": "Glitter Star",
+      "category": "girly"
+    },
+    {
+      "id": "kitty-bow",
+      "caption": "Kitty with a Bow",
+      "category": "girly",
+      "popular": true
+    },
+    {
+      "id": "pony",
+      "caption": "Rainbow Pony",
+      "category": "girly"
+    },
+    {
+      "id": "lip-gloss",
+      "caption": "Lip Gloss",
+      "category": "girly"
+    },
+    {
+      "id": "flower",
+      "caption": "Daisy",
+      "category": "girly"
+    },
+    {
+      "id": "bff",
+      "caption": "BFFs",
+      "category": "girly"
+    },
+    {
+      "id": "cupcake",
+      "caption": "Cupcake",
+      "category": "girly"
+    },
+    {
+      "id": "where-am-i",
+      "caption": "Where Am I?",
+      "category": "funny"
+    },
+    {
+      "id": "lol",
+      "caption": "LOL",
+      "category": "funny"
+    },
+    {
+      "id": "omg",
+      "caption": "OMG",
+      "category": "funny"
+    },
+    {
+      "id": "sup",
+      "caption": "Sup?",
+      "category": "funny"
+    },
+    {
+      "id": "zzz",
+      "caption": "Zzz",
+      "category": "funny"
+    },
+    {
+      "id": "hi",
+      "caption": "HI!!!",
+      "category": "funny"
+    },
+    {
+      "id": "pick-me",
+      "caption": "Pick Me!",
+      "category": "funny"
+    },
+    {
+      "id": "ufo",
+      "caption": "UFO Abduction",
+      "category": "funny"
+    },
+    {
+      "id": "penguin",
+      "caption": "Penguin",
+      "category": "animals"
+    },
+    {
+      "id": "hamster",
+      "caption": "Hamster Wheel",
+      "category": "animals"
+    },
+    {
+      "id": "bee",
+      "caption": "Busy Bee",
+      "category": "animals"
+    },
+    {
+      "id": "turtle",
+      "caption": "Turtle",
+      "category": "animals"
+    },
+    {
+      "id": "disco",
+      "caption": "Disco Ball",
+      "category": "scenes"
+    },
+    {
+      "id": "snowman",
+      "caption": "Snowman",
+      "category": "scenes"
+    },
+    {
+      "id": "fireworks",
+      "caption": "Fireworks",
+      "category": "scenes"
+    },
+    {
+      "id": "paintball-buddy",
+      "caption": "Paintball Buddy",
+      "category": "funny",
+      "popular": true
+    },
+    {
+      "id": "can-man",
+      "caption": "Can Man",
+      "category": "funny",
+      "popular": true
+    },
+    {
+      "id": "add",
+      "caption": "A.D.D.",
+      "category": "funny",
+      "popular": true
+    },
+    {
+      "id": "spaz",
+      "caption": "Spaz",
+      "category": "funny",
+      "popular": true
+    },
+    {
+      "id": "pothead",
+      "caption": "Pothead",
+      "category": "funny",
+      "popular": true
+    },
+    {
+      "id": "punk-band",
+      "caption": "Punk Band",
+      "category": "character",
+      "popular": true
+    },
+    {
+      "id": "brb",
+      "caption": "BRB",
+      "category": "funny"
+    },
+    {
+      "id": "dial-up",
+      "caption": "Dial-Up",
+      "category": "scenes"
+    },
+    {
+      "id": "rofl",
+      "caption": "ROFL",
+      "category": "funny"
+    },
+    {
+      "id": "sleepy",
+      "caption": "Sleepy",
+      "category": "funny"
+    },
+    {
+      "id": "dance-party",
+      "caption": "Dance Party",
+      "category": "scenes"
+    },
+    {
+      "id": "gamer",
+      "caption": "Gamer",
+      "category": "character"
+    }
+  ]
+}
