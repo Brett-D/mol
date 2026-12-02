@@ -1,0 +1,60 @@
+import type { GameMsg } from '@mol/shared/content';
+import type { ChatMsg } from '../../state/store.ts';
+
+/** Most players a match allows, by game (kept here so this module has no UI imports). */
+const MAX_PLAYERS: Record<string, number> = { 'ski-race': 20 };
+
+export interface Match {
+  convId: string;
+  session: string;
+  game: string;
+  host: string;
+  seed: number;
+  mode?: string;
+  /** Host first, then everyone who joined, in order. */
+  players: string[];
+  declined: string[];
+  started: boolean;
+  cancelled: boolean;
+  results?: Record<string, unknown>;
+  invitedAt: number;
+}
+
+export const gameMsg = (m: ChatMsg): GameMsg | null => (m.content?.type === 'game' ? m.content.game : null);
+
+/** Works out a match's state from the chat messages that carry its session id. */
+export function matchFrom(msgs: ChatMsg[], session: string): Match | null {
+  let match: Match | null = null;
+  for (const m of msgs) {
+    const g = gameMsg(m);
+    if (!g || g.session !== session || m.pending || m.failed) continue;
+    if (g.kind === 'invite' && !match) {
+      match = {
+        convId: m.convId,
+        session,
+        game: g.game,
+        host: m.senderId,
+        seed: g.seed ?? 1,
+        mode: g.mode,
+        players: [m.senderId],
+        declined: [],
+        started: false,
+        cancelled: false,
+        invitedAt: m.createdAt,
+      };
+      continue;
+    }
+    if (!match) continue;
+    if (g.kind === 'join' && !match.players.includes(m.senderId) && match.players.length < (MAX_PLAYERS[match.game] ?? 20)) {
+      match.players.push(m.senderId);
+      match.declined = match.declined.filter((id) => id !== m.senderId);
+    }
+    if (g.kind === 'decline' && !match.players.includes(m.senderId)) match.declined.push(m.senderId);
+    // Only the host can start or cancel the match.
+    if (g.kind === 'start' && m.senderId === match.host) match.started = true;
+    if (g.kind === 'cancel' && m.senderId === match.host) match.cancelled = true;
+    if (g.kind === 'result' && m.senderId === match.host) match.results = g.data;
+  }
+  return match;
+}
+

@@ -34,6 +34,7 @@ import {
   vault,
 } from '../../state/store.ts';
 import { activeWin, openWin } from '../../state/windows.ts';
+import { GameLine, GamesButton, gameMenuItems } from '../games/multi.tsx';
 import {
   ActionMenu,
   BuddyIcon,
@@ -178,6 +179,7 @@ function FileCard({ file, convId, msgId }: { file: FileRef; convId: string; msgI
 
 function Line({ m, room }: { m: ChatMsg; room: boolean }) {
   if (m.system) return <div class="line sys">{m.system}</div>;
+  if (m.content?.type === 'game') return <GameLine m={m} />;
   if (m.content?.type === 'link') {
     return (
       <div class="line sys">
@@ -788,7 +790,7 @@ export function IMWindow() {
   const saveTranscript = () => {
     const lines = convMessages(c.id).value.map((m) => {
       const who = m.system ? '' : `${m.senderId === me.value?.id ? me.value?.displayName : userName(m.senderId)}: `;
-      const body = m.system ?? (m.content?.type === 'text' ? m.content.rich.runs.map((r) => r.text ?? `:${r.smiley}:`).join('') : m.content?.type === 'file' ? `[file] ${m.content.file.name}` : '[unreadable]');
+      const body = m.system ?? (m.content?.type === 'text' ? m.content.rich.runs.map((r) => r.text ?? `:${r.smiley}:`).join('') : m.content?.type === 'file' ? `[file] ${m.content.file.name}` : m.content?.type === 'game' ? '[game]' : '[unreadable]');
       return `[${new Date(m.createdAt).toLocaleString()}] ${who}${body}`;
     });
     const a = document.createElement('a');
@@ -805,6 +807,7 @@ export function IMWindow() {
     { label: 'Warn...', onClick: () => setMenu({ x: 200, y: 200, kind: 'warn' }) },
     { label: blocked ? 'Unblock' : 'Block', onClick: () => void toggleBlock() },
     { label: 'Invite to Chat...', onClick: () => openWin('newroom', { inviteId: otherId }) },
+    { label: 'Play a game', items: gameMenuItems(c.id) },
   ];
   const disabledReason = blocked
     ? 'You blocked this buddy.'
@@ -865,6 +868,7 @@ export function IMWindow() {
         </div>
         <div class="spacer" />
         <div class="box">
+          <GamesButton convId={c.id} />
           <button class="tool-btn" title="Change your buddy icon" onClick={() => openWin('profile', { tab: 'icon' })}>
             <img src={ui('expressions')} alt="" />
             Expressions
@@ -921,6 +925,7 @@ export function RoomWindow() {
     { label: 'Invite link...', onClick: () => openWin('roomlink', { convId: c.id }, { key: `roomlink:${c.id}` }) },
     { label: 'My buddy icon (Expressions)...', onClick: () => openWin('profile', { tab: 'icon' }) },
     { label: 'Sounds...', onClick: () => openWin('prefs', { tab: 'sounds' }) },
+    { label: 'Play a game', items: gameMenuItems(c.id) },
     { label: 'Leave chat room', onClick: () => void leave() },
   ];
   setRoomMenu(c.id, (x, y) => setMenu({ x, y }));
@@ -956,6 +961,9 @@ export function RoomWindow() {
         </div>
         {!isPhone() && (
           <div class="im-buttons">
+            <div class="box">
+              <GamesButton convId={c.id} />
+            </div>
             <div class="spacer" />
             <div class="box">
               <SendButton />

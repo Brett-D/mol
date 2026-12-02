@@ -1,7 +1,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useWin } from '../components/common.tsx';
-import { GAMES, gameById, openGame } from './catalog.ts';
+import { gameById, openGame, SOLO_GAMES } from './catalog.ts';
 import './games.css';
 
 /** Window that loads and runs one game. */
@@ -34,7 +34,8 @@ export function GameHost() {
 export function GamesFolder() {
   return (
     <div class="games-folder">
-      {GAMES.map((g) => (
+      <div class="muted games-hint">To play with friends, open an IM or chat room and press Games.</div>
+      {SOLO_GAMES.map((g) => (
         <button key={g.id} class="game-tile" data-open-game={g.id} onClick={() => openGame(g.id)} onDblClick={() => openGame(g.id)}>
           <img src={g.icon} alt="" draggable={false} />
           <span>

@@ -16,6 +16,8 @@ export interface GameDef {
   size: [number, number];
   resizable?: boolean;
   load: () => Promise<{ default: ComponentType }>;
+  /** Played with others from a chat (Games button); not listed in the Games folder on its own. */
+  multi?: { min: number; max: number; modes?: { id: string; name: string }[] };
 }
 
 const svg = (body: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">${body}</svg>`)}`;
@@ -58,7 +60,28 @@ export const GAMES: GameDef[] = [
     size: [640, 520],
     load: () => import('./Ski.tsx'),
   },
+  {
+    id: 'ski-race',
+    name: 'MOL Ski Race',
+    blurb: 'Everyone skis the same course live as ghosts, and the snow beast chases the leader.',
+    icon: svg('<rect width="32" height="32" fill="#fff"/><rect x="6" y="6" width="4" height="4" fill="#f0c090"/><rect x="5" y="10" width="6" height="6" fill="#2a5bd7"/><rect x="18" y="12" width="4" height="4" fill="#f0c090"/><rect x="17" y="16" width="6" height="6" fill="#d22"/><rect x="3" y="17" width="10" height="2" fill="#333"/><rect x="15" y="23" width="10" height="2" fill="#333"/><rect x="26" y="2" width="2" height="10" fill="#333"/><rect x="28" y="2" width="4" height="4" fill="#2a5bd7"/>'),
+    size: [700, 560],
+    load: () => import('./SkiRace.tsx'),
+    multi: {
+      min: 2,
+      max: 20,
+      modes: [
+        { id: 'race', name: 'Race to the finish' },
+        { id: 'slalom', name: 'Slalom (gates)' },
+        { id: 'long', name: 'Longest run (beast chases the leader)' },
+      ],
+    },
+  },
 ];
+
+/** Games for the Games folder (multiplayer-only games start from a chat). */
+export const SOLO_GAMES = GAMES.filter((g) => !g.multi);
+export const MULTI_GAMES = GAMES.filter((g) => g.multi);
 
 export const gameById = (id: string) => GAMES.find((g) => g.id === id);
 
