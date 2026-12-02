@@ -3,6 +3,7 @@ import { ProfileBody, PushSubBody, VaultBody, WarnBody, type PublicUser } from '
 import { MAX_ICON_BYTES } from '@mol/shared/names';
 import { type Ctx, getUser, requireUser, type UserRow } from '../session.ts';
 import { fail } from '../util.ts';
+import { isPushEndpoint } from '../push.ts';
 import { currentWarning, KICK_MS, WARN_ANON, WARN_NAMED, WARN_WINDOW_MS } from '../warn.ts';
 
 export function publicUser(ctx: Ctx, u: UserRow, viewerId: string | null): PublicUser {
@@ -189,6 +190,7 @@ export function socialRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.post('/api/push/subscribe', async (req) => {
     const a = requireUser(ctx, req);
     const b = PushSubBody.parse(req.body);
+    if (!isPushEndpoint(b.endpoint)) return fail(400, 'bad_push_endpoint');
     db.prepare(
       `INSERT INTO push_subs (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`,

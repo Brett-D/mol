@@ -30,7 +30,14 @@ interface Row {
 
 const COLS = 'id, source, position, color, changed_by AS changedBy, action, created_at AS createdAt';
 
-export function wallpaperRoutes(app: FastifyInstance, ctx: Ctx): void {
+const services = new WeakMap<Ctx, ReturnType<typeof makeService>>();
+export const wallpaperService = (ctx: Ctx) => {
+  let s = services.get(ctx);
+  if (!s) services.set(ctx, (s = makeService(ctx)));
+  return s;
+};
+
+function makeService(ctx: Ctx) {
   const { db, hub } = ctx;
 
   const locked = () => getSetting(db, 'wallpaper_locked') === '1';
@@ -94,6 +101,29 @@ export function wallpaperRoutes(app: FastifyInstance, ctx: Ctx): void {
 
   const DEFAULT = { source: 'builtin:hills', position: 'fill' as const, color: '#3a6ea5' };
 
+  const usable = (source: string) => {
+    if (!source.startsWith('lib:')) return true;
+    const item = db.prepare('SELECT shared FROM library WHERE id = ?').get(source.slice(4)) as { shared: number } | undefined;
+    return !!item?.shared;
+  };
+
+  /** A library picture stopped being shared (or was deleted): if it's on the desktop, go back to the last usable one. */
+  function libraryWithdrawn(libId: string) {
+    const cur = current();
+    if (!cur || cur.source !== `lib:${libId}`) return;
+    const rows = db.prepare(`SELECT ${COLS} FROM wallpaper_history ORDER BY id DESC LIMIT ${KEEP_HISTORY}`).all() as unknown as Row[];
+    const prev = rows.slice(1).find((r) => usable(r.source)) ?? { ...DEFAULT };
+    insert({ source: prev.source, position: prev.position, color: prev.color, changedBy: null, action: 'reverted' });
+    broadcast(null, 'reverted');
+  }
+
+  return { locked, cooldownMin, thresholdSetting, threshold, current, votesFor, state, broadcast, checkSource, guard, insert, previous, usable, libraryWithdrawn, DEFAULT };
+}
+
+export function wallpaperRoutes(app: FastifyInstance, ctx: Ctx): void {
+  const { db } = ctx;
+  const { locked, threshold, current, votesFor, state, broadcast, checkSource, guard, insert, previous, usable, DEFAULT } = wallpaperService(ctx);
+
   app.get('/api/wallpaper', async (req) => {
     const a = requireUser(ctx, req);
     const s = state();
@@ -134,9 +164,11 @@ export function wallpaperRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.post('/api/wallpaper/undo', async (req) => {
     const a = requireUser(ctx, req);
     const cur = current();
-    if (!cur || cur.changedBy !== a.user.id || Date.now() - cur.createdAt > UNDO_WINDOW_MS) return fail(403, 'cannot_undo');
+    if (!cur || cur.changedBy !== a.user.id || !['changed', 'restored'].includes(cur.action) || Date.now() - cur.createdAt > UNDO_WINDOW_MS)
+      return fail(403, 'cannot_undo');
     guard(a, { skipCooldown: true });
-    const prev = previous() ?? { ...DEFAULT };
+    const p = previous();
+    const prev = p && usable(p.source) ? p : { ...DEFAULT };
     insert({ source: prev.source, position: prev.position, color: prev.color, changedBy: a.user.id, action: 'undone' });
     broadcast(a.user.id, 'undone');
     return state();
@@ -150,7 +182,8 @@ export function wallpaperRoutes(app: FastifyInstance, ctx: Ctx): void {
     if (cur.changedBy === a.user.id) return fail(400, 'own_wallpaper');
     db.prepare('INSERT OR IGNORE INTO wallpaper_votes (history_id, user_id) VALUES (?, ?)').run(cur.id, a.user.id);
     if (votesFor(cur.id) >= threshold()) {
-      const prev = previous() ?? { ...DEFAULT };
+      const p = previous();
+      const prev = p && usable(p.source) ? p : { ...DEFAULT };
       insert({ source: prev.source, position: prev.position, color: prev.color, changedBy: null, action: 'reverted' });
       broadcast(null, 'reverted');
     } else {

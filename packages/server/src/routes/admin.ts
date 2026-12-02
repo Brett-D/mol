@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { AdminInviteBody, AdminPurgeBody, AdminRoomPatch, AdminSettingsBody, AdminUserPatch } from '@mol/shared/protocol';
 import { getSetting, setSetting, tx } from '../db.ts';
 import { type Ctx, getUser, requireAdmin } from '../session.ts';
+import { libraryWithdrawn } from './library.ts';
 import { fail, newToken, sha256 } from '../util.ts';
 import { signupMode } from './auth.ts';
 import { deleteConversation } from './convs.ts';
@@ -62,7 +63,13 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx): void {
     const rooms = (db.prepare(
       `SELECT c.id FROM conversations c JOIN members m ON m.conv_id = c.id WHERE m.user_id = ? AND c.type = 'room'`,
     ).all(id) as { id: string }[]).map((r) => r.id);
+    const lib = db.prepare('SELECT id, kind, owner_id AS ownerId, hash FROM library WHERE owner_id = ?').all(id) as unknown as Parameters<typeof libraryWithdrawn>[1][];
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    // The library rows go with the account (ON DELETE CASCADE); remove their stored files too.
+    for (const item of lib) {
+      await ctx.store.delete(`lib-${item.id}`).catch(() => undefined);
+      libraryWithdrawn(ctx, item, true);
+    }
     for (const r of rooms) {
       if (!db.prepare('SELECT 1 FROM members WHERE conv_id = ?').get(r)) await deleteConversation(ctx, r);
     }

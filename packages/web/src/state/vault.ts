@@ -77,10 +77,14 @@ export function flushVault(): Promise<void> {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
-  const run = (flushing ?? Promise.resolve()).catch(() => undefined).then(saveOnce);
-  flushing = run.finally(() => {
-    if (flushing === run) flushing = null;
-  });
+  // Keep one promise: callers handle its errors, and it clears itself from `flushing` when it settles.
+  const run: Promise<void> = (flushing ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(saveOnce)
+    .finally(() => {
+      if (flushing === run) flushing = null;
+    });
+  flushing = run;
   return run;
 }
 

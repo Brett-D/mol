@@ -47,20 +47,23 @@ export class LocalFileStore implements FileStore {
     await fsp.writeFile(path.join(this.staging(fileId), blockId(n).replace(/[/+=]/g, '_')), body);
   }
   async commit(fileId: string, blocks: number): Promise<number> {
-    const out = fs.createWriteStream(this.file(fileId));
+    // Awaited writes so a full disk or I/O error fails this request (and cleans up) instead of crashing the server.
+    const out = await fsp.open(this.file(fileId), 'w');
     let size = 0;
-    for (let n = 0; n < blocks; n++) {
-      const p = path.join(this.staging(fileId), blockId(n).replace(/[/+=]/g, '_'));
-      const buf = await fsp.readFile(p).catch(() => null);
-      if (!buf) {
-        out.destroy();
-        await fsp.rm(this.file(fileId), { force: true });
-        throw new Error(`missing block ${n}`);
+    try {
+      for (let n = 0; n < blocks; n++) {
+        const p = path.join(this.staging(fileId), blockId(n).replace(/[/+=]/g, '_'));
+        const buf = await fsp.readFile(p).catch(() => null);
+        if (!buf) throw new Error(`missing block ${n}`);
+        size += buf.length;
+        await out.write(buf);
       }
-      size += buf.length;
-      if (!out.write(buf)) await new Promise<void>((r) => out.once('drain', () => r()));
+      await out.close();
+    } catch (e) {
+      await out.close().catch(() => undefined);
+      await fsp.rm(this.file(fileId), { force: true });
+      throw e;
     }
-    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())));
     await fsp.rm(this.staging(fileId), { recursive: true, force: true });
     return size;
   }
@@ -81,6 +84,8 @@ export class LocalFileStore implements FileStore {
   async uploadBackup(): Promise<void> {}
   async pruneBackups(): Promise<void> {}
 }
+
+const stagingName = (fileId: string) => `staging/${fileId}`;
 
 export async function createBlobStore(accountUrl: string): Promise<FileStore> {
   const { BlobServiceClient, generateBlobSASQueryParameters, BlobSASPermissions, SASProtocol } = await import(
@@ -123,17 +128,23 @@ export async function createBlobStore(accountUrl: string): Promise<FileStore> {
   return {
     kind: 'blob',
     origin: new URL(accountUrl).origin,
+    // Browsers write to a staging blob. Committing copies it to the final name, which has never had a
+    // write SAS, so an upload URL can't be used to overwrite or recreate a committed file later.
     async uploadTarget(fileId) {
-      return { kind: 'blob', url: await sas(fileId, 'cw', 5 * 60) };
+      return { kind: 'blob', url: await sas(stagingName(fileId), 'cw', 5 * 60) };
     },
     async putBlock() {
       throw new Error('blob uploads go directly to storage');
     },
     async commit(fileId, blocks) {
-      const client = files.getBlockBlobClient(fileId);
+      const staged = files.getBlockBlobClient(stagingName(fileId));
       const list = Array.from({ length: blocks }, (_, n) => blockId(n));
-      await client.commitBlockList(list);
-      const props = await client.getProperties();
+      await staged.commitBlockList(list);
+      const final = files.getBlockBlobClient(fileId);
+      const poller = await final.beginCopyFromURL(await sas(stagingName(fileId), 'r', 60));
+      await poller.pollUntilDone();
+      await staged.deleteIfExists();
+      const props = await final.getProperties();
       return props.contentLength ?? 0;
     },
     async downloadUrl(fileId) {
@@ -146,6 +157,7 @@ export async function createBlobStore(accountUrl: string): Promise<FileStore> {
     },
     async delete(fileId) {
       await files.getBlockBlobClient(fileId).deleteIfExists();
+      await files.getBlockBlobClient(stagingName(fileId)).deleteIfExists();
     },
     async putObject(key, body, mime) {
       await files.getBlockBlobClient(key).uploadData(body, { blobHTTPHeaders: { blobContentType: mime } });

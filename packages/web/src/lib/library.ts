@@ -1,4 +1,5 @@
-import { api, del, get } from './api.ts';
+import { signal } from '@preact/signals';
+import { api, del, get, put } from './api.ts';
 
 export type LibraryKind = 'icon' | 'picture' | 'sound';
 
@@ -24,8 +25,18 @@ export const MAX_SOUND_SECONDS = 10;
 
 export const libraryUrl = (id: string) => `/api/library/${id}/data`;
 
-export function listLibrary(kind: LibraryKind): Promise<LibraryItem[]> {
-  return get<LibraryItem[]>(`/api/library?kind=${kind}`);
+/** Bumped whenever someone shares, hides or deletes a library item, so open pickers reload. */
+export const libraryVersion = signal(0);
+
+export function listLibrary(kind?: LibraryKind): Promise<LibraryItem[]> {
+  return get<LibraryItem[]>(kind ? `/api/library?kind=${kind}` : '/api/library');
+}
+
+/** Shares items with everyone on MOL, or makes them private again (owner or admin only). */
+export async function setLibraryShared(ids: string[], shared: boolean): Promise<LibraryItem[]> {
+  const r = await put<{ changed: LibraryItem[] }>('/api/library/visibility', { ids, shared });
+  libraryVersion.value++;
+  return r.changed;
 }
 
 export function shareToLibrary(
@@ -45,9 +56,13 @@ export function shareToLibrary(
   );
 }
 
-export function deleteLibraryItem(id: string): Promise<unknown> {
-  return del(`/api/library/${id}`);
+export async function deleteLibraryItem(id: string): Promise<unknown> {
+  const r = await del(`/api/library/${id}`);
+  libraryVersion.value++;
+  return r;
 }
+
+export const SHARE_WARNING = 'Everyone on MOL can see and use this.';
 
 /** Returns the length of a sound file in seconds (or throws if the browser can't play it). */
 export function soundDuration(file: Blob): Promise<number> {

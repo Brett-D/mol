@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { WallpaperPositions } from '@mol/shared/protocol';
-import { type LibraryItem, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
+import { type LibraryItem, libraryVersion, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
 import { me, userName } from '../../state/store.ts';
 import {
   adminWallpaper,
@@ -40,7 +40,13 @@ export function MonitorPreview({ look }: { look: WallpaperLook }) {
 export function DisplayProperties() {
   const close = useClose();
   const [tab, setTab] = useState<'desktop' | 'history'>('desktop');
-  const [draft, setDraft] = useState<WallpaperLook>(wallLook.value);
+  const [draft, setDraftState] = useState<WallpaperLook>(wallLook.value);
+  // Once the user picks something, a slow load of the current wallpaper must not overwrite it.
+  const touched = useRef(false);
+  const setDraft: typeof setDraftState = (v) => {
+    touched.current = true;
+    setDraftState(v);
+  };
   const [pics, setPics] = useState<LibraryItem[]>([]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,12 +61,15 @@ export function DisplayProperties() {
   useEffect(() => {
     if (!signedIn) return;
     void loadWallpaper()
-      .then((s) => setDraft(s.current ?? DEFAULT_LOOK))
+      .then((s) => !touched.current && setDraftState(s.current ?? DEFAULT_LOOK))
       .catch((e) => setMsg(wallpaperError(e)));
+  }, [signedIn]);
+  useEffect(() => {
+    if (!signedIn) return;
     void listLibrary('picture')
       .then((l) => setPics(l.filter((p) => p.shared)))
       .catch(() => undefined);
-  }, [signedIn]);
+  }, [signedIn, libraryVersion.value]);
 
   const run = async (fn: () => Promise<void>, ok = '') => {
     setBusy(true);

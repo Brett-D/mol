@@ -24,7 +24,8 @@ import type {
 } from '@mol/shared/protocol';
 import { expandAwayVars, type Rich, richToPlain } from '@mol/shared/rich';
 import { api, ApiError, del, get, post, put } from '../lib/api.ts';
-import { playSound, type SoundName } from '../lib/sounds.ts';
+import { libraryVersion } from '../lib/library.ts';
+import { forgetLibrarySound, playSound, type SoundName } from '../lib/sounds.ts';
 import type { Socket } from '../lib/socket.ts';
 import {
   blocks,
@@ -46,7 +47,7 @@ import {
   users,
   vault,
 } from './store.ts';
-import { pinnedSignPk, reconcileUsers } from './vault.ts';
+import { pinnedSignPk, reconcileUsers, updateVault } from './vault.ts';
 import { handleWallpaperMsg } from './wallpaper.ts';
 import { activeWin, findWin, flashWin, openWin, closeKey } from './windows.ts';
 
@@ -531,6 +532,22 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
       break;
     case 'wallpaper':
       handleWallpaperMsg(msg);
+      break;
+    case 'library':
+      libraryVersion.value++;
+      if (!msg.shared && (msg.gone || msg.ownerId !== me.value?.id)) {
+        forgetLibrarySound(msg.id);
+        // It isn't available to us anymore: those sound slots go back to the MOL default.
+        const choice = vault.value.prefs.soundChoice ?? {};
+        if (Object.values(choice).includes(msg.id)) {
+          updateVault((v) => {
+            const c = { ...(v.prefs.soundChoice ?? {}) };
+            for (const k of Object.keys(c) as (keyof typeof c)[]) if (c[k] === msg.id) delete c[k];
+            v.prefs.soundChoice = c;
+            return v;
+          });
+        }
+      }
       break;
     case 'warned':
       if (me.value) me.value = { ...me.value, warning: msg.level };

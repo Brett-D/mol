@@ -82,7 +82,8 @@ export function soundSrc(name: SoundName, choice = choices[name]): string | null
   return builtIn.has(name) ? `/sounds/${name}.${ext}` : null;
 }
 
-export function playSrc(src: string | null): void {
+/** Plays a sound; if it can't be loaded (e.g. a library sound that was made private), plays `fallback` instead. */
+export function playSrc(src: string | null, fallback?: string | null): void {
   if (!src) return;
   let a = cache.get(src);
   if (!a) {
@@ -91,7 +92,16 @@ export function playSrc(src: string | null): void {
     cache.set(src, a);
   }
   a.currentTime = 0;
-  void a.play().catch(() => undefined);
+  void a.play().catch((e: unknown) => {
+    if (e instanceof DOMException && e.name === 'NotAllowedError') return;
+    cache.delete(src);
+    if (fallback && fallback !== src) playSrc(fallback);
+  });
+}
+
+/** Drops a library sound from the in-memory cache so it isn't played after it stopped being available. */
+export function forgetLibrarySound(id: string): void {
+  cache.delete(`/api/library/${id}/data`);
 }
 
 export function playSound(name: SoundName): void {
@@ -101,7 +111,7 @@ export function playSound(name: SoundName): void {
     if (now - lastDoor < 400) return;
     lastDoor = now;
   }
-  playSrc(soundSrc(name));
+  playSrc(soundSrc(name), soundSrc(name, ''));
 }
 
 /** Records up to `seconds` of microphone audio for a voice-line slot. */

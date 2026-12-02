@@ -167,7 +167,7 @@ export function Chats() {
               data-conv={convTitle(c)}
               {...rowButton(() => openWin(c.type === 'im' ? 'im' : 'room', { convId: c.id }, { key: convWindowKey(c) }))}
             >
-              {c.type === 'im' ? <BuddyIcon user={other} size={40} class="pixel" /> : <img src={ui('chat')} width={40} height={40} alt="" />}
+              {c.type === 'im' ? <BuddyIcon user={other} size={48} class="pixel big-icon" /> : <img src={ui('chat')} width={48} height={48} alt="" />}
               <div class="grow" style={{ minWidth: 0 }}>
                 <b>{convTitle(c)}</b>
                 {c.type === 'room' && <span class="muted"> ({c.members.length})</span>}

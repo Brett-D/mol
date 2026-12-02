@@ -19,12 +19,18 @@ function open(): Promise<IDBDatabase> {
 
 async function idb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
   const db = await open();
+  // Resolve only once the transaction commits: a request can succeed and the transaction still abort (e.g. quota).
   return new Promise<T>((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
     const req = fn(tx.objectStore(STORE));
-    req.onsuccess = () => resolve(req.result as T);
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
+    tx.oncomplete = () => {
+      db.close();
+      resolve(req.result as T);
+    };
+    tx.onabort = tx.onerror = () => {
+      db.close();
+      reject(tx.error ?? req.error);
+    };
   });
 }
 

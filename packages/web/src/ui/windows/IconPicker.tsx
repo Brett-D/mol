@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../../lib/api.ts';
 import { prepareBuddyIcon } from '../../lib/images.ts';
-import { deleteLibraryItem, type LibraryItem, libraryUrl, listLibrary, shareToLibrary } from '../../lib/library.ts';
+import { deleteLibraryItem, type LibraryItem, libraryUrl, libraryVersion, listLibrary, shareToLibrary } from '../../lib/library.ts';
+import { openWin } from '../../state/windows.ts';
 import { me, userName } from '../../state/store.ts';
 import { BatchIconUpload } from './BatchIconUpload.tsx';
 
@@ -33,7 +34,9 @@ function Section({ title, tiles, onPick, onDelete }: { title: string; tiles: Til
   const [page, setPage] = useState(0);
   if (!tiles.length) return null;
   const pages = Math.ceil(tiles.length / PER_PAGE);
-  const shown = tiles.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
+  // Deleting the last icon on the last page shrinks the list; stay on a page that still exists.
+  const cur = Math.min(page, pages - 1);
+  const shown = tiles.slice(cur * PER_PAGE, cur * PER_PAGE + PER_PAGE);
   return (
     <section class="bi-section" data-section={title}>
       <h3>{title}</h3>
@@ -53,8 +56,8 @@ function Section({ title, tiles, onPick, onDelete }: { title: string; tiles: Til
         ))}
       </div>
       {pages > 1 && (
-        <button class="link bi-more" onClick={() => setPage((page + 1) % pages)}>
-          {page + 1 < pages ? 'Click for more' : 'Back to the start'} ({page + 1}/{pages})
+        <button class="link bi-more" onClick={() => setPage((cur + 1) % pages)}>
+          {cur + 1 < pages ? 'Click for more' : 'Back to the start'} ({cur + 1}/{pages})
         </button>
       )}
     </section>
@@ -72,8 +75,8 @@ export function IconPicker({ onMessage }: { onMessage: (m: string) => void }) {
     void fetch('/buddyicons/index.json')
       .then((r) => r.json())
       .then(setIndex);
-    loadShared();
   }, []);
+  useEffect(loadShared, [libraryVersion.value]);
 
   const setIcon = async (blob: Blob, label: string) => {
     try {
@@ -159,6 +162,9 @@ export function IconPicker({ onMessage }: { onMessage: (m: string) => void }) {
           </button>
           <button class="btn" onClick={() => setBatch(true)}>
             Batch upload...
+          </button>
+          <button class="btn" onClick={() => openWin('uploads', { kind: 'icon' })}>
+            My Uploads...
           </button>
           <button class="btn" onClick={() => void api('DELETE', '/api/icon').then(() => onMessage('Buddy icon removed.'))}>
             Remove icon

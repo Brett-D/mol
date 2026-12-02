@@ -20,6 +20,7 @@ export function myMolMenu(): MenuItem[] {
   return [
     { label: 'Edit Profile && Buddy Icon...', onClick: () => openWin('profile') },
     { label: 'Open Chats...', onClick: () => openWin('chats') },
+    { label: 'My Uploads...', onClick: () => openWin('uploads') },
     { label: 'Away Message...', onClick: () => openWin('away') },
     { label: 'Preferences...', onClick: () => openWin('prefs') },
     { label: 'Change Password...', onClick: () => openWin('password') },
@@ -127,7 +128,10 @@ function BuddyRow({
         onPointerCancel={lp.onPointerCancel}
         onPointerMove={lp.onPointerMove}
       >
-        {p.away ? <img class="bi" src={ui('away')} alt="away" /> : <BuddyIcon class="bi pixel" user={u} />}
+        <span class="bi-wrap">
+          <BuddyIcon class="bi pixel" user={u} />
+          {p.away && <img class="away-badge" src={ui('away')} alt="away" />}
+        </span>
         <span class="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {u.screenName}
           {blocked && <span class="tag"> (blocked)</span>}
@@ -241,7 +245,7 @@ export function BuddyList() {
       </div>
       <div class="tab-panel">
         {tab === 'online' ? (
-          <div class="tree" role="tree">
+          <div class={`tree ${vault.value.prefs.smallListIcons ? 'small-icons' : ''}`} role="tree">
             {groups.map((g) => {
               const members = g.ids.map((id) => all.get(id)).filter((u): u is PublicUser => !!u && u.id !== myId);
               const on = members.filter((u) => u.presence.online).sort((a, b) => a.screenName.localeCompare(b.screenName));

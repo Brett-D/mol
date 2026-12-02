@@ -43,6 +43,8 @@ export interface Prefs {
   timestamps: boolean;
   notify: boolean;
   autoAddNew: boolean;
+  /** Show 24px instead of 48px buddy icons in the Buddy List. */
+  smallListIcons?: boolean;
 }
 
 export interface Vault {

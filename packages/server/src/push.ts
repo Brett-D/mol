@@ -2,6 +2,21 @@ import { generateVAPIDKeys, sendNotification } from 'web-push';
 import type { Db } from './db.ts';
 import { getSetting, setSetting } from './db.ts';
 
+/**
+ * Push endpoints come from the browser, so only real push services are accepted. Anything else
+ * (internal hosts, other sites) would let a user make the server send requests on their behalf.
+ */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/, /^web\.push\.apple\.com$/, /(^|\.)push\.apple\.com$/];
+
+export function isPushEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === 'https:' && !u.port && !u.username && PUSH_HOSTS.some((re) => re.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 export interface PushService {
   publicKey: string;
   notify(userIds: string[], payload: { title: string; body: string; tag?: string }): Promise<void>;
@@ -29,8 +44,9 @@ export function createPush(db: Db, subject: string, log: { warn: (o: unknown, m?
           `SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id IN (${userIds.map(() => '?').join(',')})`,
         )
         .all(...userIds) as { endpoint: string; p256dh: string; auth: string }[];
+      const valid = subs.filter((s) => isPushEndpoint(s.endpoint));
       await Promise.all(
-        subs.map(async (s) => {
+        valid.map(async (s) => {
           try {
             await sendNotification(
               { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

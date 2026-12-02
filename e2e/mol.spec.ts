@@ -361,8 +361,39 @@ test('warn and block work like the classic service', async () => {
   await expect(win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"]')).toBeVisible();
 });
 
-test('right-click menus and the shared desktop wallpaper', async () => {
-  const menu = (p: Page) => p.locator('.ctx-menu');
+test('buddy icons are big and crisp in Windows XP mode', async ({}, testInfo) => {
+  const maxIm = await imWindow(max);
+  await maxIm.click({ position: { x: 200, y: 10 } });
+  const pane = maxIm.locator('.icon-pane img').first();
+  await expect(pane).toHaveCSS('width', '96px');
+  await expect(pane).toHaveCSS('height', '96px');
+  await expect(pane).toHaveCSS('image-rendering', 'pixelated');
+  await expect(win(max, 'buddylist').locator('[data-buddy="Bob Dobbs"] .bi')).toHaveCSS('width', '48px');
+  await max.screenshot({ path: testInfo.outputPath('xp-im-and-buddy-list.png') });
+  await testInfo.attach('xp-im-and-buddy-list', { path: testInfo.outputPath('xp-im-and-buddy-list.png'), contentType: 'image/png' });
+});
+
+test('My Uploads switches an upload between private and shared', async () => {
+  await max.getByRole('button', { name: 'Start' }).click();
+  await max.getByRole('button', { name: /My Uploads/ }).click();
+  const up = win(max, 'uploads');
+  const first = up.locator('[data-upload]').filter({ has: max.locator('.vis.private') }).first();
+  const name = (await first.getAttribute('data-upload'))!;
+  const row = up.locator(`[data-upload="${name}"]`).first();
+  await expect(row.locator('.vis')).toHaveText('Only me');
+  max.once('dialog', (d) => {
+    expect(d.message()).toContain('Everyone on MOL can see and use this.');
+    void d.accept();
+  });
+  await row.getByRole('button', { name: 'Share' }).click();
+  await expect(row.locator('.vis')).toHaveText('Everyone');
+  max.once('dialog', (d) => void d.accept());
+  await row.getByRole('button', { name: 'Make private' }).click();
+  await expect(row.locator('.vis')).toHaveText('Only me');
+  await up.getByLabel('Close').click();
+});
+
+test('right-click menus and the shared desktop wallpaper', async () => {  const menu = (p: Page) => p.locator('.ctx-menu');
   await max.locator('.desktop').click({ button: 'right', position: { x: 40, y: 650 } });
   await expect(menu(max).getByRole('menuitem', { name: 'Arrange Icons by Name' })).toBeVisible();
   await menu(max).getByRole('menuitem', { name: 'New' }).hover();
@@ -422,7 +453,7 @@ test('right-click menus and the shared desktop wallpaper', async () => {
   await expect(max.locator('[data-desk="readme"]')).toContainText('My Notes');
 });
 
-test('MOL Messenger mode is touch friendly and can switch back', async () => {
+test('MOL Messenger mode is touch friendly and can switch back', async ({}, testInfo) => {
   const { ctx, page } = await newUser(browser, { mobile: true });
   await page.goto('/');
   await expect(page.locator('[data-mode=messenger] .tag')).toContainText('Recommended');
@@ -433,6 +464,9 @@ test('MOL Messenger mode is touch friendly and can switch back', async () => {
   await expect(page.locator('.ph-tabs')).toBeVisible({ timeout: 30_000 });
 
   const row = page.locator('[data-buddy="Max Admin"]');
+  await expect(row.locator('.bi')).toHaveCSS('width', '48px');
+  await page.screenshot({ path: testInfo.outputPath('phone-buddy-list.png') });
+  await testInfo.attach('phone-buddy-list', { path: testInfo.outputPath('phone-buddy-list.png'), contentType: 'image/png' });
   const box = (await row.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);
   await row.tap();
@@ -444,7 +478,10 @@ test('MOL Messenger mode is touch friendly and can switch back', async () => {
   await page.getByRole('button', { name: 'Send' }).tap();
   await expect((await imWindow(max)).locator('.transcript')).toContainText('sent from my phone');
 
-  await expect(page.locator('.transcript .msg-icon').first()).toBeVisible();
+  await expect(page.locator('.transcript .msg-icon').first()).toHaveCSS('width', '40px');
+  await expect(page.locator('.ph-bar .title img')).toHaveCSS('width', '48px');
+  await page.screenshot({ path: testInfo.outputPath('phone-im.png') });
+  await testInfo.attach('phone-im', { path: testInfo.outputPath('phone-im.png'), contentType: 'image/png' });
   await page.getByRole('button', { name: 'Back' }).tap();
   await page.getByRole('button', { name: /Chats/ }).tap();
   await expect(page.locator('[data-conv="Friday Night"]')).toBeVisible();

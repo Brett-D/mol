@@ -99,6 +99,13 @@ function StartMenu({ onClose }: { onClose: () => void }) {
                   <small>{myAway.value ? 'You are away' : 'Let buddies know'}</small>
                 </span>
               </button>
+              <button class="start-item" onClick={go(() => openWin('uploads'))}>
+                <img src={ui('image')} alt="" />
+                <span>
+                  <b>My Uploads</b>
+                  <small>Share or hide your icons, pictures, sounds</small>
+                </span>
+              </button>
               <button class="start-item" onClick={go(() => openWin('profile'))}>
                 <img src={ui('expressions')} alt="" />
                 <span>

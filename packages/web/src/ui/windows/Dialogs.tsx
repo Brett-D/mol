@@ -6,7 +6,18 @@ import { plainToRich, type Rich, richToPlain } from '@mol/shared/rich';
 import { api, del, errorText, get, put } from '../../lib/api.ts';
 import { domToRich } from '../../lib/editor.ts';
 import { hasBuiltIn, playSrc, recordVoice, SOUND_SLOTS, type SoundName, soundSrc } from '../../lib/sounds.ts';
-import { deleteLibraryItem, type LibraryItem, libraryUrl, listLibrary, MAX_SOUND_SECONDS, shareToLibrary, soundDuration } from '../../lib/library.ts';
+import {
+  deleteLibraryItem,
+  type LibraryItem,
+  libraryUrl,
+  libraryVersion,
+  listLibrary,
+  MAX_SOUND_SECONDS,
+  setLibraryShared,
+  shareToLibrary,
+  soundDuration,
+} from '../../lib/library.ts';
+import { confirmVisibility } from './Uploads.tsx';
 import { createRoom, inviteToRoom, openIM, setAway, setBlocked, acceptInvite, declineInvite, convWindowKey } from '../../state/chat.ts';
 import { changePassword, enablePush, regenerateRecovery } from '../../state/session.ts';
 import {
@@ -51,7 +62,7 @@ export function GetInfo() {
   return (
     <div class="pad scroll" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <div class="row" style={{ alignItems: 'flex-start' }}>
-        <BuddyIcon user={u} size={64} class="pixel" />
+        <BuddyIcon user={u} size={96} class="pixel big-icon" />
         <div class="grow">
           <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{u.screenName}</div>
           <div>{p.online ? (p.away ? 'Away' : p.idleSince ? `Idle for ${idleText(p.idleSince)}` : 'Online') : 'Offline'}</div>
@@ -263,7 +274,7 @@ export function ProfileWindow() {
         ) : (
           <>
             <div class="row">
-              <BuddyIcon user={meUser} size={48} class="pixel" />
+              <BuddyIcon user={meUser} size={96} class="pixel big-icon" />
               <div class="grow">Your current buddy icon. Click any icon below to use it.</div>
             </div>
             <IconPicker onMessage={setMsg} />
@@ -292,7 +303,7 @@ function SoundsTab() {
   const fileRef = useRef<HTMLInputElement>(null);
   const target = useRef<SoundName>('door-open');
   const reload = () => void listLibrary('sound').then(setLib).catch(() => undefined);
-  useEffect(reload, []);
+  useEffect(reload, [libraryVersion.value]);
   const set = (fn: (p: typeof prefs) => void) =>
     updateVault((v) => {
       fn(v.prefs);
@@ -384,7 +395,7 @@ function SoundsTab() {
       </div>
       {lib.some((s) => s.ownerId === me.value?.id || me.value?.isAdmin) && (
         <fieldset class="group" style={{ marginTop: '6px' }}>
-          <legend>Sounds you can delete</legend>
+          <legend>Your sounds</legend>
           {lib
             .filter((s) => s.ownerId === me.value?.id || me.value?.isAdmin)
             .map((s) => (
@@ -395,11 +406,27 @@ function SoundsTab() {
                 <button class="btn" style={{ minWidth: 0 }} onClick={() => playSrc(libraryUrl(s.id))}>
                   ▶
                 </button>
+                <button
+                  class="btn"
+                  style={{ minWidth: 0 }}
+                  aria-label={`${s.shared ? 'Make private' : 'Share'} ${s.name}`}
+                  onClick={() =>
+                    confirmVisibility([s.name], !s.shared) &&
+                    void setLibraryShared([s.id], !s.shared)
+                      .then(() => setMsg(s.shared ? `"${s.name}" is private now.` : `"${s.name}" is shared with everyone.`))
+                      .catch((e) => setMsg(errorText(e)))
+                  }
+                >
+                  {s.shared ? 'Make private' : 'Share'}
+                </button>
                 <button class="btn" style={{ minWidth: 0 }} onClick={() => void deleteLibraryItem(s.id).then(reload)}>
                   Delete
                 </button>
               </div>
             ))}
+          <button class="link" onClick={() => openWin('uploads', { kind: 'sound' })}>
+            My Uploads...
+          </button>
         </fieldset>
       )}
       <input
@@ -471,6 +498,14 @@ export function Prefs() {
               <label class="check">
                 <input type="checkbox" checked={prefs.timestamps} onChange={(e) => set((p) => (p.timestamps = (e.target as HTMLInputElement).checked))} />
                 Show timestamps
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={!!prefs.smallListIcons}
+                  onChange={(e) => set((p) => (p.smallListIcons = (e.target as HTMLInputElement).checked))}
+                />
+                Small buddy icons in the Buddy List
               </label>
               <label class="check">
                 <input type="checkbox" checked={prefs.autoAddNew} onChange={(e) => set((p) => (p.autoAddNew = (e.target as HTMLInputElement).checked))} />
@@ -824,7 +859,7 @@ export function InviteIn() {
   return (
     <div class="pad" style={{ display: 'flex', flexDirection: 'column', gap: '8px', height: '100%' }}>
       <div class="row">
-        <BuddyIcon user={users.value.get(inv.inviterId)} size={40} class="pixel" />
+        <BuddyIcon user={users.value.get(inv.inviterId)} size={48} class="pixel big-icon" />
         <div>
           <b>{userName(inv.inviterId)}</b> invited you to the chat room <b>{inv.name}</b>.
         </div>

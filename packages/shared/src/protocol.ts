@@ -243,6 +243,11 @@ export const AdminWallpaperBody = z.object({
   threshold: z.number().int().min(1).max(100).optional(),
 });
 
+export const LibraryVisibilityBody = z.object({
+  ids: z.array(z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)).min(1).max(500),
+  shared: z.boolean(),
+});
+
 export interface WallpaperEntry {
   id: number;
   source: string;
@@ -281,6 +286,7 @@ export type ServerWsMsg =
   | { t: 'conv-gone'; convId: string }
   | { t: 'invite'; invite: RoomInvite }
   | { t: 'join-request'; convId: string }
+  | { t: 'library'; id: string; kind: 'icon' | 'picture' | 'sound'; ownerId: string; shared: boolean; gone?: boolean }
   | { t: 'wallpaper'; state: WallpaperState; by: string | null; action: WallpaperEntry['action'] | 'voted' | 'settings' }
   | { t: 'warned'; level: number; by: string | null }
   | { t: 'kicked'; until: number }

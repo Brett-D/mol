@@ -59,6 +59,10 @@ function MeScreen() {
           <img src={ui('setup')} alt="" />
           Sounds
         </button>
+        <button onClick={() => openWin('uploads')}>
+          <img src={ui('image')} alt="" />
+          My uploads (share or hide)
+        </button>
         <button onClick={() => openWin('prefs', { tab: 'privacy' })}>
           <img src={ui('block')} alt="" />
           Blocked people

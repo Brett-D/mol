@@ -29,6 +29,13 @@ function capture(e: PointerEvent) {
   }
 }
 
+/**
+ * Tabbing into a window behind others brings it to the front, like clicking it. Focus that a window
+ * gives itself (without the Tab key) doesn't, so a window opening in the background can't jump in front.
+ */
+let lastKeyAt = 0;
+if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => e.key === 'Tab' && (lastKeyAt = Date.now()), true);
+const keyboardRecently = () => Date.now() - lastKeyAt < 500;
 export function XPWindow({
   win,
   title,
@@ -111,6 +118,7 @@ export function XPWindow({
       class={`xp-window ${active ? '' : 'inactive'} ${win.max ? 'maximized' : ''}`}
       style={style}
       onPointerDown={() => !active && focusWin(win.id)}
+      onFocusIn={() => !active && keyboardRecently() && focusWin(win.id)}
       role="dialog"
       aria-label={title}
       data-win={win.kind}

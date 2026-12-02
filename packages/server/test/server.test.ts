@@ -489,6 +489,52 @@ describe('shared library', () => {
     expect((await alice.req('GET', `/api/library/${pic.body.id}/data`)).status).toBe(404);
   });
 
+  it('lets only the owner switch an item between shared and private, with live updates and fallbacks', async () => {
+    const pic = await bob.req('POST', '/api/library?kind=picture&name=Lake&shared=0', undefined, jpegWithExif);
+    expect((await alice.req('GET', `/api/library/${pic.body.id}/data`)).status).toBe(404);
+    const own = await bob.req('GET', `/api/library/${pic.body.id}/data`);
+    expect(own.status).toBe(200);
+    const privHeaders = await built.app.inject({ method: 'GET', url: `/api/library/${pic.body.id}/data`, headers: { cookie: bob.cookie } });
+    expect(privHeaders.headers['cache-control']).toBe('no-store');
+
+    expect((await alice.req('PUT', '/api/library/visibility', { ids: [pic.body.id], shared: true })).status).toBe(403);
+    const aws = await connect(alice);
+    const got: any[] = [];
+    aws.on('message', (d) => got.push(JSON.parse(String(d))));
+    const shared = await bob.req('PUT', '/api/library/visibility', { ids: [pic.body.id], shared: true });
+    expect(shared.body.changed[0]).toMatchObject({ id: pic.body.id, shared: true });
+    await waitFor(() => got.some((m) => m.t === 'library' && m.id === pic.body.id && m.shared));
+    const first = await built.app.inject({ method: 'GET', url: `/api/library/${pic.body.id}/data`, headers: { cookie: alice.cookie } });
+    expect(first.statusCode).toBe(200);
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    const again = await built.app.inject({
+      method: 'GET',
+      url: `/api/library/${pic.body.id}/data`,
+      headers: { cookie: alice.cookie, 'if-none-match': String(first.headers.etag) },
+    });
+    expect(again.statusCode).toBe(304);
+
+    // Carol puts it on the shared desktop and Alice picks a shared icon of Bob's as her buddy icon.
+    await admin.req('PUT', '/api/admin/wallpaper', { locked: false, cooldownMin: 0 });
+    expect((await carol.req('PUT', '/api/wallpaper', { source: `lib:${pic.body.id}`, position: 'fill', color: '#000000' })).status).toBe(200);
+    const icon = await bob.req('POST', '/api/library?kind=icon&name=Dot', undefined, gif);
+    expect((await alice.req('PUT', '/api/icon', undefined, gif)).status).toBe(200);
+    expect((await bob.req('GET', `/api/icons/${alice.id}`)).status).toBe(200);
+
+    const priv = await bob.req('PUT', '/api/library/visibility', { ids: [pic.body.id, icon.body.id], shared: false });
+    expect(priv.body.changed).toHaveLength(2);
+    await waitFor(() => got.some((m) => m.t === 'library' && m.id === pic.body.id && !m.shared));
+    expect((await alice.req('GET', `/api/library/${pic.body.id}/data`)).status).toBe(404);
+    expect((await alice.req('GET', '/api/library?kind=picture')).body.map((i: { id: string }) => i.id)).not.toContain(pic.body.id);
+    const wall = (await alice.req('GET', '/api/wallpaper')).body;
+    expect(wall.current).toMatchObject({ action: 'reverted', changedBy: null });
+    expect(wall.current.source).not.toBe(`lib:${pic.body.id}`);
+    expect((await bob.req('GET', `/api/icons/${alice.id}`)).status).toBe(404);
+    expect((await admin.req('PUT', '/api/library/visibility', { ids: [icon.body.id], shared: true })).status).toBe(200);
+    await admin.req('PUT', '/api/admin/wallpaper', { cooldownMin: 5 });
+    aws.close();
+  });
+
   it('keeps "only me" items private and skips duplicate uploads', async () => {
     const mine = await alice.req('POST', '/api/library?kind=icon&name=Secret&shared=0&category=Character', undefined, gif);
     expect(mine.body).toMatchObject({ shared: false, category: 'Character' });
@@ -524,6 +570,7 @@ describe('shared desktop wallpaper', () => {
     expect((await bob.req('POST', '/api/wallpaper/undo')).status).toBe(403);
     const undo = await alice.req('POST', '/api/wallpaper/undo');
     expect(undo.body.current).toMatchObject({ source: 'builtin:hills', action: 'undone' });
+    expect((await alice.req('POST', '/api/wallpaper/undo')).body.error).toBe('cannot_undo');
 
     expect((await alice.req('PUT', '/api/admin/wallpaper', { cooldownMin: 0 })).status).toBe(403);
     expect((await admin.req('PUT', '/api/admin/wallpaper', { cooldownMin: 0 })).body.cooldownMin).toBe(0);
@@ -612,6 +659,15 @@ describe('files, admin and storage', () => {
     const dbFile = fs.readFileSync(path.join(dataDir, 'mol.db'));
     expect(dbFile.includes(Buffer.from(SECRET_MARKER))).toBe(false);
     expect(dbFile.includes(Buffer.from('first!'))).toBe(false);
+  });
+
+  it('only accepts push subscriptions from real push services', async () => {
+    const keys = { p256dh: 'x', auth: 'y' };
+    for (const endpoint of ['https://169.254.169.254/latest', 'https://localhost/push', 'https://fcm.googleapis.com.evil.example/x', 'http://fcm.googleapis.com/x']) {
+      expect((await alice.req('POST', '/api/push/subscribe', { endpoint, keys })).body.error).toBe('bad_push_endpoint');
+    }
+    expect((await alice.req('POST', '/api/push/subscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys })).status).toBe(200);
+    await alice.req('POST', '/api/push/unsubscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' });
   });
 
   it('reports admin stats only to admins', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { FileRef } from '@mol/shared/content';
 import type { Conversation } from '@mol/shared/protocol';
 import { isEmptyRich, SMILEYS } from '@mol/shared/rich';
@@ -6,7 +6,7 @@ import { errorText } from '../../lib/api.ts';
 import { domToRich, runCss } from '../../lib/editor.ts';
 import { downloadToBlob, formatBytes, saveFile, uploadEncrypted } from '../../lib/files.ts';
 import { isImage, prepareImage } from '../../lib/images.ts';
-import { type LibraryItem, libraryUrl, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
+import { type LibraryItem, libraryUrl, libraryVersion, listLibrary, shareToLibrary, stripPhotoMetadata } from '../../lib/library.ts';
 import {
   addSystemLine,
   convTitle,
@@ -47,6 +47,7 @@ import {
   useLongPress,
   useOutsideClose,
   useWin,
+  WinCtx,
 } from '../components/common.tsx';
 
 // ---------------------------------------------------------------- send-rate meter
@@ -322,7 +323,7 @@ function LibraryPicker({ onSend, onClose }: { onSend: (file: File) => void; onCl
   const [msg, setMsg] = useState('');
   const up = useRef<HTMLInputElement>(null);
   const reload = () => void listLibrary('picture').then(setItems).catch((e) => setMsg(errorText(e)));
-  useEffect(reload, []);
+  useEffect(reload, [libraryVersion.value]);
   const send = async (it: LibraryItem) => {
     const blob = await (await fetch(libraryUrl(it.id), { credentials: 'same-origin' })).blob();
     const ext = it.mime.split('/')[1].replace('jpeg', 'jpg');
@@ -391,6 +392,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const base = vault.value.prefs.font;
   const phone = isPhone();
+  const win = useContext(WinCtx);
 
   useEffect(() => {
     try {
@@ -398,7 +400,8 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
     } catch {
       /* not supported */
     }
-    if (!phone) ed.current?.focus();
+    // Don't pull the keyboard into a window that opened in the background.
+    if (!phone && (!win || activeWin.value?.id === win.id)) ed.current?.focus();
   }, []);
 
   const exec = (cmd: string, val?: string) => {

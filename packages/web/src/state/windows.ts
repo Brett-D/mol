@@ -26,7 +26,8 @@ export type WinKind =
   | 'chats'
   | 'about'
   | 'roomlink'
-  | 'display';
+  | 'display'
+  | 'uploads';
 
 export interface Win {
   id: string;
@@ -49,9 +50,9 @@ const SIZES: Partial<Record<WinKind, [number, number]>> = {
   recover: [360, 400],
   reset: [360, 420],
   'recovery-code': [420, 330],
-  buddylist: [250, 520],
-  im: [540, 440],
-  room: [620, 460],
+  buddylist: [270, 560],
+  im: [600, 460],
+  room: [660, 480],
   info: [380, 420],
   away: [420, 420],
   prefs: [460, 480],
@@ -70,6 +71,7 @@ const SIZES: Partial<Record<WinKind, [number, number]>> = {
   about: [320, 330],
   roomlink: [420, 400],
   display: [420, 540],
+  uploads: [480, 460],
 };
 
 export const wins = signal<Win[]>([]);
