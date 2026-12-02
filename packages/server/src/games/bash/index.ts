@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { allModeIds, BashGame, MAX_PLAYERS, parseModeId, TICK_HZ } from '@mol/shared/bash';
 import { type Db, getSetting, setSetting } from '../../db.ts';
 import { type Ctx, requireAdmin, requireUser } from '../../session.ts';
-import type { PgContext, PgInstance, PgModule, PgPlayer } from './pg.ts';
+import type { PgContext, PgInstance, PgModule, PgPlayer } from '../types.ts';
 
 const PERFORMERS_KEY = 'bash_performers';
 const BOARD_KEY = 'bash_leaderboard';

@@ -380,7 +380,7 @@ describe('BashGame (the public-game instance)', () => {
     expect(g.results()).toBeNull();
     g.world.players.get(g.pidOf('a')!)!.frags = 10;
     g.tick();
-    expect(g.results()).toEqual([{ id: 'a', score: '10 frags' }]);
+    expect(g.results()).toEqual([{ id: 'a', score: '10 frags', value: 10, place: 1 }]);
   });
 
   it('20 bots play a deathmatch: they score and ticks stay cheap', () => {

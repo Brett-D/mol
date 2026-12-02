@@ -16,8 +16,9 @@ test('opens from the Start menu and runs a bot deathmatch', async ({ browser }) 
   await page.goto('/');
   await page.click('[data-mode=xp]');
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('button', { name: /Bachelor Bash/ }).click();
-  const win = page.locator('[data-win="bash"]');
+  await page.locator('.start-item', { hasText: 'Games' }).click();
+  await page.locator('[data-open-game="bash"]').click();
+  const win = page.locator('[data-game="bash"]');
   await expect(win.getByRole('heading', { name: 'Bachelor Bash' })).toBeVisible();
   await expect(win.getByText('Public game lobby')).toBeVisible();
   await win.getByLabel('Bots').fill('7');
@@ -58,8 +59,9 @@ test('plays Survival on a phone with touch controls', async ({ browser }) => {
   // Signed off, Messenger mode only shows Sign On, so open the game from the XP Start menu (touch still drives it).
   await page.click('[data-mode=xp]');
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('button', { name: /Bachelor Bash/ }).click();
-  await page.locator('[data-win="bash"] button[aria-label=Maximize]').click();
+  await page.locator('.start-item', { hasText: 'Games' }).click();
+  await page.locator('[data-open-game="bash"]').click();
+  await page.locator('[data-win="game"] button[aria-label=Maximize]').click();
   const menu = page.locator('.bash-menu');
   await expect(menu).toBeVisible();
   await menu.getByLabel('Mode').selectOption('survival');

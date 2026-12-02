@@ -21,8 +21,15 @@ const mode = arg('mode', 'ffa.suite.0.0');
 
 const cfg = parseModeId(mode);
 const ids = Array.from({ length: players }, (_, i) => `client-${i + 1}`);
-const game = new BashGame(cfg, 12345, ids.map((id, i) => ({ id, name: `Load Bot ${i + 1}` })));
-const brains = new Map(ids.map((id) => [id, newBrain(game.world.rand, 0.6)]));
+let game;
+let brains;
+let rounds = 0;
+/** A fresh round, like the lobby starts after each one ends. */
+function newRound() {
+  game = new BashGame(cfg, 12345 + rounds++, ids.map((id, i) => ({ id, name: `Load Bot ${i + 1}` })));
+  brains = new Map(ids.map((id) => [id, newBrain(game.world.rand, 0.6)]));
+}
+newRound();
 
 const tickMs = [];
 let bytes = 0;
@@ -57,10 +64,7 @@ await new Promise((resolve) => {
     }
     tickMs.push(performance.now() - s);
     maxMobs = Math.max(maxMobs, game.world.mobs.length);
-    if (game.results()) {
-      // Keep going with a fresh round, like the lobby does.
-      game.world.over = false;
-    }
+    if (game.results()) newRound();
     const m = process.memoryUsage();
     peakRss = Math.max(peakRss, m.rss);
     peakHeap = Math.max(peakHeap, m.heapUsed);
@@ -85,4 +89,4 @@ console.log(`Server tick work (input + simulate + ${players} snapshots): avg ${(
 console.log(`Server share of one core: ${((sum / 1000 / elapsed) * 100).toFixed(2)}%  (whole process incl. bot AI: ${(((cpu.user + cpu.system) / 1e6 / elapsed) * 100).toFixed(1)}%)`);
 console.log(`Memory: peak RSS ${mb(peakRss)}, peak heap ${mb(peakHeap)}`);
 console.log(`Snapshots: avg ${(bytes / snaps / 1024).toFixed(2)} KB, ${((bytes / snaps) * TICK_HZ / 1024).toFixed(1)} KB/s per player, ${((bytes / elapsed) / 1024).toFixed(0)} KB/s total out (before WebSocket compression)`);
-console.log(`Gameplay: ${frags} frags${cfg.mode === 'survival' ? `, wave ${game.world.surv.wave}, up to ${maxMobs} mobs at once` : ''}`);
+console.log(`Gameplay: ${rounds} round(s), ${frags} frags in the last${cfg.mode === 'survival' ? `, wave ${game.world.surv.wave}, up to ${maxMobs} mobs at once` : ''}`);

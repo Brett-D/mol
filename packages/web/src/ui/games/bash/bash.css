@@ -717,3 +717,18 @@
   background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
   mix-blend-mode: multiply;
 }
+
+/* ---- public lobby */
+.bash-lobby h3.bash-status {
+  color: #ffe14f;
+  margin: 4px 0;
+}
+.bash-members {
+  margin: 0;
+  padding-left: 18px;
+  columns: 2;
+}
+.bash-members .me {
+  color: #ffe14f;
+  font-weight: bold;
+}

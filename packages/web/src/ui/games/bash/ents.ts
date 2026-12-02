@@ -1,6 +1,6 @@
 // Bachelor Bash: what's in the world this frame (interpolated from the server), independent of how
 // it's drawn. Both the 3D renderer and the Classic 2.5D renderer draw from this.
-import { MOB_KINDS, type MobKind, PERFORMERS, type PerformerKind, PF_DEAD, PF_DOWNED, POWERUP_LIST, type PowerUp, type PickupKind } from '@mol/shared/bash';
+import { lineOfSight, MOB_KINDS, type MobKind, PERFORMERS, type PerformerKind, PF_DEAD, PF_DOWNED, POWERUP_LIST, type PowerUp, type PickupKind } from '@mol/shared/bash';
 import type { DecorKind } from '@mol/shared/bash';
 import { PARTY_PALETTE } from './art.ts';
 import { type BashClient, lerpAngle, lerpRows } from './client.ts';
@@ -88,7 +88,7 @@ export function buildFrame(c: BashClient, scene: Scene, cam: { x: number; y: num
     const depth = dx * dirX + dy * dirY;
     if (depth > 0.2 && depth < targetDepth && !(r[8] & (PF_DEAD | PF_DOWNED))) {
       const lat = (dx * -dirY + dy * dirX) / depth;
-      if (Math.abs(lat) < 0.35 / depth + 0.02) {
+      if (Math.abs(lat) < 0.35 / depth + 0.02 && lineOfSight(c.map, cam.x, cam.y, x, y)) {
         targetDepth = depth;
         target = `${ro?.name ?? 'Player'}${team >= 0 && ro?.team === c.roster.get(c.you)?.team ? ' (teammate)' : ''}`;
       }

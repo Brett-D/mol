@@ -49,6 +49,9 @@ export class BashGame {
   private rosterSent = -1;
   private common: Omit<Snapshot, 'ack' | 'me'> | null = null;
   private botN = 0;
+  /** Everyone (not bots) who played in this round, and the most at once, for the Survival leaderboard. */
+  private humansSeen = new Map<string, string>();
+  private humansPeak = 0;
   /** world.events from the last tick; anything after them was raised between ticks and waits for the next snapshot. */
   private tickEvents = 0;
   /** Tick timing (ms) for the load test. */
@@ -76,6 +79,10 @@ export class BashGame {
     this.seats.set(info.id, seat);
     this.byPid.set(p.id, seat);
     this.rosterVer++;
+    if (!info.id.startsWith('bot:')) {
+      this.humansSeen.set(info.id, p.name);
+      this.humansPeak = Math.max(this.humansPeak, [...this.seats.keys()].filter((id) => !id.startsWith('bot:')).length);
+    }
     return true;
   }
 
@@ -196,24 +203,26 @@ export class BashGame {
     return { ...this.common, ack: p?.lastSeq ?? 0, me: p ? ownState(p) : null };
   }
 
-  results(): { id: string; score: string }[] | null {
+  /** The ranking once the round is over: score text, a number for the day/week boards, and places (team-mates share theirs). */
+  results(): { id: string; score: string; value: number; place: number }[] | null {
     const w = this.world;
     if (!w.over) return null;
     const ranked = w.surv ? [...w.players.values()].sort((a, b) => b.kills - a.kills) : w.ranking();
-    const out: { id: string; score: string }[] = [];
-    for (const p of ranked) {
+    const [ta, tb] = w.teamFrags;
+    const out: { id: string; score: string; value: number; place: number }[] = [];
+    ranked.forEach((p, i) => {
       const seat = this.byPid.get(p.id);
-      if (!seat) continue;
-      out.push({ id: seat.userId, score: w.surv ? `Wave ${w.surv.wave} · ${p.kills} mobs` : `${p.frags} frags` });
-    }
+      if (!seat) return;
+      const place = w.cfg.mode === 'teams' ? (ta === tb ? 1 : (p.team === 0) === ta > tb ? 1 : 2) : i + 1;
+      out.push({ id: seat.userId, score: w.surv ? `Wave ${w.surv.wave} · ${p.kills} mobs` : `${p.frags} frags`, value: w.surv ? p.kills : p.frags, place });
+    });
     return out;
   }
-
   /** For the Survival leaderboard: the wave the team reached and how many people played. */
   survivalResult(): { map: string; wave: number; players: number; names: string[] } | null {
     const w = this.world;
     if (!w.surv || !w.over) return null;
-    const humans = [...w.players.values()].filter((p) => !p.bot);
-    return { map: w.cfg.map, wave: w.surv.wave, players: humans.length, names: humans.map((p) => p.name) };
+    // Everyone who took part counts, even if they left before the end.
+    return { map: w.cfg.map, wave: w.surv.wave, players: this.humansPeak, names: [...this.humansSeen.values()] };
   }
 }

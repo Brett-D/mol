@@ -15,7 +15,9 @@ import {
   MAPS,
   type MatchConfig,
   type Mode,
+  modeId,
   MODES,
+  parseModeId,
   PITCH_MAX,
   POWERUPS,
   type PowerUp,
@@ -35,10 +37,14 @@ import {
 import { get, put } from '../../../lib/api.ts';
 import { me as meSignal } from '../../../state/store.ts';
 import { closeWin } from '../../../state/windows.ts';
+import { pgSummary, usePublicGame } from '../../../state/publicGames.ts';
+import { useMatch } from '../multi.tsx';
+import { PublicLeaderboard } from '../leaderboard.tsx';
 import { isPhone, WinCtx } from '../../components/common.tsx';
 import { buildArt, FACE_URL, loadFace } from './art.ts';
 import { closeAudio, setSound, unlockAudio } from './audio.ts';
 import { BashClient, type Link, type LinkPhase, LocalServer } from './client.ts';
+import type { ClientMsg } from '@mol/shared/bash';
 import { enableGyro, Input } from './input.ts';
 import { Renderer } from './render.ts';
 import { type Banner, type FeedItem, Scene } from './scene.ts';
@@ -105,6 +111,8 @@ export default function Bash() {
   const win = useContext(WinCtx);
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [session, setSession] = useState<Session | null>(null);
+  const chat = win?.props.convId && win.props.session ? { convId: win.props.convId as string, session: win.props.session as string } : null;
+  const [lobby, setLobby] = useState<{ room: string; mode: string } | null>(null);
   const setSettings = (s: Settings) => {
     setSettingsState(s);
     saveSettings(s);
@@ -116,18 +124,127 @@ export default function Bash() {
     setSound(settings.sound);
     return () => closeAudio();
   }, []);
-  const exit = () => setSession(null);
   const close = () => win && closeWin(win.id);
+  const playing = !!session || !!lobby || !!chat;
   return (
-    <div class={`bash-root ${isPhone() ? 'bash-phone' : ''} ${session ? 'bash-playing' : ''}`}>
-      {session ? <Game session={session} settings={settings} setSettings={setSettings} onExit={exit} /> : <Menu settings={settings} setSettings={setSettings} onStart={setSession} onClose={close} />}
+    <div class={`bash-root ${isPhone() ? 'bash-phone' : ''} ${playing ? 'bash-playing' : ''}`}>
+      {chat ? (
+        <ChatMatch chat={chat} settings={settings} setSettings={setSettings} onExit={close} />
+      ) : lobby ? (
+        <PublicPlay room={lobby.room} mode={lobby.mode} settings={settings} setSettings={setSettings} onExit={() => setLobby(null)} />
+      ) : session ? (
+        <Game session={session} settings={settings} setSettings={setSettings} onExit={() => setSession(null)} />
+      ) : (
+        <Menu settings={settings} setSettings={setSettings} onStart={setSession} onPublic={(mode) => setLobby({ room: 'public', mode })} onClose={close} />
+      )}
     </div>
   );
 }
 
+/** A match started from a chat's Games button: its own server room, named after the invite. */
+function ChatMatch({ chat, settings, setSettings, onExit }: { chat: { convId: string; session: string }; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void }) {
+  const match = useMatch(chat.convId, chat.session);
+  return <PublicPlay room={chat.session} mode={match?.mode ?? modeId(DEFAULT_CONFIG)} settings={settings} setSettings={setSettings} onExit={onExit} chat />;
+}
+
+/** Bridges the public-games framework (usePublicGame) to the game's Link. */
+class PublicLink implements Link {
+  input: ((msg: unknown) => void) | null = null;
+  private onSnap: ((s: Snapshot) => void) | null = null;
+  private onPhase: ((p: LinkPhase) => void) | null = null;
+  attach(onSnap: (s: Snapshot) => void, onPhase: (p: LinkPhase) => void): this {
+    this.onSnap = onSnap;
+    this.onPhase = onPhase;
+    return this;
+  }
+  snap(s: Snapshot): void {
+    this.onSnap?.(s);
+  }
+  phase(p: LinkPhase): void {
+    this.onPhase?.(p);
+  }
+  send(msg: ClientMsg): void {
+    this.input?.(msg);
+  }
+  close(): void {
+    this.onSnap = this.onPhase = null;
+  }
+}
+
+function PublicPlay({ room, mode, settings, setSettings, onExit, chat }: { room: string; mode: string; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; chat?: boolean }) {
+  const link = useRef(new PublicLink()).current;
+  const pg = usePublicGame('bash', room, { mode, onSnap: (_tick, snap) => link.snap(snap as Snapshot) });
+  link.input = pg.input;
+  const lobby = pg.lobby;
+  const myId = meSignal.value?.id ?? '';
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(t);
+  }, []);
+  const names = new Map((lobby?.members ?? []).map((m) => [m.id, m.name]));
+  useEffect(() => {
+    if (lobby?.phase === 'results')
+      link.phase({ phase: 'results', until: Date.now() + 8000, rows: (lobby.results ?? []).map((r) => ({ id: names.get(r.id) ?? 'Someone', score: r.score })), winner: '' });
+  }, [lobby?.phase, lobby?.round]);
+  const label = chat ? 'Chat match (runs on the MOL server)' : 'Public game lobby';
+  if (!lobby) return <div class="bash-menu bash-lobby">Joining the {chat ? 'match' : 'public game lobby'}...</div>;
+  const cfg = parseModeId(lobby.mode);
+  const inRound = lobby.playing.includes(myId);
+  if ((lobby.phase === 'playing' || lobby.phase === 'results') && inRound)
+    return (
+      <Game
+        key={lobby.round}
+        session={{ cfg, bots: 0, skill: 0, label, connect: (onSnap, onPhase) => link.attach(onSnap, onPhase) }}
+        settings={settings}
+        setSettings={setSettings}
+        onExit={onExit}
+      />
+    );
+  const left = lobby.countdownEndsAt ? Math.max(0, Math.ceil((lobby.countdownEndsAt - Date.now()) / 1000)) : 0;
+  return (
+    <div class="bash-menu bash-lobby" data-testid="bash-lobby">
+      <div class="bash-title">
+        <img src={FACE_URL} alt="" class="bash-title-face" />
+        <div>
+          <h1>Bachelor Bash</h1>
+          <div class="bash-tag">{label}</div>
+        </div>
+      </div>
+      <p class="muted">Public games run on the MOL server, so this lobby and the game are visible to it (they aren't end-to-end encrypted).</p>
+      <p>
+        <b>{MODES[cfg.mode]}</b> · {MAPS[cfg.map]}
+        {cfg.mode === 'survival' ? ` · ${cfg.difficulty}` : ` · ${cfg.timeLimit ? `${cfg.timeLimit} min` : 'no time limit'} · ${cfg.fragLimit ? `${cfg.fragLimit} frags` : 'no frag limit'}`}
+      </p>
+      <h3 class="bash-status">
+        {lobby.phase === 'countdown'
+          ? `Starting in ${left}...`
+          : lobby.phase === 'playing'
+            ? "A round is on. You're in the next one."
+            : lobby.phase === 'results'
+              ? 'Round over. Next one in a moment...'
+              : 'Waiting for players...'}
+      </h3>
+      <ul class="bash-members">
+        {lobby.members.map((m) => (
+          <li key={m.id} class={m.id === myId ? 'me' : ''}>
+            {m.name}
+            {lobby.playing.includes(m.id) ? ' 🎮' : ''}
+          </li>
+        ))}
+      </ul>
+      {!chat && <PublicLeaderboard game="bash" mode={lobby.mode} refresh={lobby.round} limit={8} />}
+      <div class="row" style={{ justifyContent: 'flex-end' }}>
+        <button class="btn" onClick={onExit}>
+          Leave
+        </button>
+      </div>
+    </div>
+  );
+}
 // ---------------------------------------------------------------- menu
 
-function Menu({ settings, setSettings, onStart, onClose }: { settings: Settings; setSettings: (s: Settings) => void; onStart: (s: Session) => void; onClose: () => void }) {
+function Menu({ settings, setSettings, onStart, onPublic, onClose }: { settings: Settings; setSettings: (s: Settings) => void; onStart: (s: Session) => void; onPublic: (mode: string) => void; onClose: () => void }) {
   const [tab, setTab] = useState<'play' | 'how' | 'board' | 'settings'>('play');
   const [cfg, setCfg] = useState<MatchConfig>({ ...DEFAULT_CONFIG });
   const [bots, setBots] = useState(7);
@@ -136,6 +253,7 @@ function Menu({ settings, setSettings, onStart, onClose }: { settings: Settings;
   const [board, setBoard] = useState<Record<string, Record<string, { wave: number; names: string[]; at: number }>> | null>(null);
   const signedIn = !!meSignal.value;
   const admin = !!meSignal.value?.isAdmin;
+  const publicCount = pgSummary.value.find((g) => g.game === 'bash')?.members ?? 0;
   useEffect(() => {
     if (!signedIn) return;
     void get<{ performers: boolean }>('/api/bash/settings')
@@ -198,11 +316,19 @@ function Menu({ settings, setSettings, onStart, onClose }: { settings: Settings;
           <fieldset>
             <legend>Public game lobby</legend>
             <p class="muted">
-              Play live with everyone online (up to 20). Public games run on the MOL server, so the lobby and the game are visible to it (not end-to-end
-              encrypted). Coming with the MOL Games update.
+              Play live with everyone online (up to 20 players). Public games run on the MOL server, so the lobby and the game are visible to it (they
+              aren't end-to-end encrypted). {publicCount ? `${publicCount} playing now.` : 'Nobody is playing yet.'}
             </p>
-            <button class="btn" disabled>
-              Join public game
+            <p class="muted">The settings below apply if you start the lobby; otherwise you join whatever's on.</p>
+            <button
+              class="btn bash-go"
+              disabled={!signedIn}
+              onClick={() => {
+                unlockAudio();
+                onPublic(modeId(cfg));
+              }}
+            >
+              {signedIn ? 'Join public game' : 'Sign on to play online'}
             </button>
           </fieldset>
           <fieldset>

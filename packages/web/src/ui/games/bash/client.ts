@@ -159,6 +159,8 @@ export class BashClient {
       this.roster = new Map(s.roster.map((r) => [r.id, r]));
     }
     if (s.sc) this.scores = new Map(s.sc.map((r) => [r.id, r]));
+    // A new round restarts the tick count: forget the old round's positions.
+    if (this.latest && s.k < this.latest.k) this.snaps = [];
     this.snaps.push(s);
     while (this.snaps.length > 30) this.snaps.shift();
     this.latest = s;

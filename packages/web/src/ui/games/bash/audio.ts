@@ -8,7 +8,7 @@ let enabled = true;
 export function setSound(on: boolean): void {
   enabled = on;
   if (master) master.gain.value = on ? 0.5 : 0;
-  if (!on) speechSynthesis?.cancel?.();
+  if (!on) window.speechSynthesis?.cancel?.();
 }
 
 /** Must be called from a user gesture (click/tap) the first time. */
@@ -32,7 +32,7 @@ export function closeAudio(): void {
   void ctx?.close().catch(() => undefined);
   ctx = null;
   master = null;
-  speechSynthesis?.cancel?.();
+  window.speechSynthesis?.cancel?.();
 }
 
 interface At {
