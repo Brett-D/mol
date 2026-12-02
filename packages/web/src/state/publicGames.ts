@@ -162,7 +162,8 @@ export function usePublicGame(
       clearError(k);
       sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
     },
-    input: (input) => sendWs({ t: 'pg-in', game, room, input }),
+    // A displaced window must not steer the player in the window that took over.
+    input: (input) => void (activePg.value === k && sendWs({ t: 'pg-in', game, room, input })),
     leave: () => sendWs({ t: 'pg-leave', game, room }),
   };
 }

@@ -61,4 +61,11 @@ describe('Calculator', () => {
     expect(display(paste(initialState, ' 1,234.50 '))).toBe('1234.5');
     expect(display(paste(initialState, 'hello'))).toBe('0');
   });
+
+  it('treats CE after an operator as entering 0', () => {
+    expect(display(run('5 * CE + 1 ='))).toBe('1');
+    expect(display(run('5 + CE 3 ='))).toBe('8');
+    expect(display(run('5 * CE ='))).toBe('0');
+    expect(display(run('9 - CE ='))).toBe('9');
+  });
 });

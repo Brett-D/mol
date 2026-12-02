@@ -113,6 +113,12 @@ function place(kind: WinKind, w: number, h: number): { x: number; y: number } {
 const ON_TOP: ReadonlySet<WinKind> = new Set<WinKind>(['recovery-code']);
 const onTopWin = () => wins.value.find((w) => ON_TOP.has(w.kind));
 
+/** After raising a window, lifts the must-acknowledge dialog (if any) back above it. */
+function keepOnTop(raised: string): void {
+  const top = onTopWin();
+  if (top && top.id !== raised) updateWin(top.id, { z: ++zTop });
+}
+
 export function openWin(
   kind: WinKind,
   props: Record<string, any> = {},
@@ -161,8 +167,7 @@ export function focusWin(id: string): void {
   if (!w) return;
   if (w.z === zTop && !w.min && !w.flash) return;
   updateWin(id, { z: ++zTop, min: false, flash: false });
-  const top = onTopWin();
-  if (top && top.id !== id) updateWin(top.id, { z: ++zTop });
+  keepOnTop(id);
 }
 
 export function closeWin(id: string): void {
@@ -183,7 +188,10 @@ export function minimizeWin(id: string): void {
 
 export function toggleMax(id: string): void {
   const w = wins.value.find((x) => x.id === id);
-  if (w) updateWin(id, { max: !w.max, z: ++zTop });
+  if (w) {
+    updateWin(id, { max: !w.max, z: ++zTop });
+    keepOnTop(id);
+  }
 }
 
 export function flashWin(id: string, on: boolean): void {

@@ -98,7 +98,8 @@ function digit(s0: CalcState, d: string): CalcState {
 
 export function press(s: CalcState, key: Key): CalcState {
   if (key === 'C' || (key === 'CE' && s.error)) return { ...initialState, memory: s.memory };
-  if (key === 'CE') return { ...s, entry: '0', exact: null, fresh: true };
+  // CE right after an operator counts as entering 0 (5 × CE + 1 = 1), not as no number yet.
+  if (key === 'CE') return { ...s, entry: '0', exact: null, fresh: true, ready: s.op ? true : s.ready };
   if (s.error) return s;
 
   switch (key) {
