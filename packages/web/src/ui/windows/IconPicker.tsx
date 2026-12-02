@@ -71,18 +71,19 @@ export function IconPicker({ onMessage }: { onMessage: (m: string) => void }) {
   const [batch, setBatch] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const setIcon = async (blob: Blob, label: string) => {
+  const setIcon = async (blob: Blob, label: string): Promise<boolean> => {
     try {
       await api('PUT', '/api/icon', blob);
       onMessage(`Your buddy icon is now "${label}".`);
+      return true;
     } catch (e) {
       onMessage(errorText(e));
+      return false;
     }
   };
   const pick = async (t: Tile) => {
     const blob = await (await fetch(t.src, { credentials: 'same-origin' })).blob();
-    await setIcon(blob, t.caption);
-    notePick(t.libraryId ? `lib:${t.libraryId}` : `b:${t.key}`);
+    if (await setIcon(blob, t.caption)) notePick(t.libraryId ? `lib:${t.libraryId}` : `b:${t.key}`);
   };
   const pickEntry = (e: { key: string; src: string; caption: string; libraryId?: string }) => void pick({ key: e.libraryId ? `lib-${e.libraryId}` : e.key.slice(2), src: e.src, caption: e.caption, libraryId: e.libraryId });
   const upload = async (f: File) => {

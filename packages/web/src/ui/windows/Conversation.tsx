@@ -364,7 +364,8 @@ export async function sendFilesTo(
   files: FileList | File[],
   asPicture: boolean,
   hooks: { start?: (e: UploadEntry) => void; progress?: (e: UploadEntry, pct: number) => void; done?: (e: UploadEntry) => void } = {},
-): Promise<void> {
+): Promise<number> {
+  let sent = 0;
   for (const f of Array.from(files)) {
     const entry = { name: f.name, pct: 0 };
     hooks.start?.(entry);
@@ -377,12 +378,14 @@ export async function sendFilesTo(
         (d, t) => hooks.progress?.(entry, t ? d / t : 1),
       );
       await sendContent(convId, { v: 1, type: 'file', file: ref });
+      sent++;
     } catch (e) {
       addSystemLine(convId, `Could not send ${f.name}: ${errorText(e)}`);
     } finally {
       hooks.done?.(entry);
     }
   }
+  return sent;
 }
 const SIZE_STEPS = [2, 3, 5];
 
@@ -526,7 +529,7 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
   return (
     <div class="compose" style={{ position: 'relative' }}>
       {showFmt && fmtbar}
-      {picker === 'library' && <GifPicker onSend={(f) => void sendFiles([f], true)} onClose={() => setPicker(null)} />}
+      {picker === 'library' && <GifPicker onSend={(f) => sendFiles([f], true)} onClose={() => setPicker(null)} />}
       {picker === 'smiley' && (
         <SmileyPicker
           onPick={insertSmiley}

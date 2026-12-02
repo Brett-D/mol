@@ -127,7 +127,8 @@ function GiphySearch({ onPick }: { onPick: (p: Pickable) => void }) {
   );
 }
 
-export function GifPicker({ onSend, onClose }: { onSend: (file: File) => void; onClose: () => void }) {
+/** `onSend` resolves to how many files were really sent (0 if the upload failed). */
+export function GifPicker({ onSend, onClose }: { onSend: (file: File) => Promise<number>; onClose: () => void }) {
   const ref = useOutsideClose(true, onClose);
   const [tab, setTab] = useState<Tab>(() => (loadRecent().length ? 'recent' : 'icons'));
   const [canSearch, setCanSearch] = useState(false);
@@ -167,10 +168,13 @@ export function GifPicker({ onSend, onClose }: { onSend: (file: File) => void; o
       const blob = await r.blob();
       const ext = (blob.type.split('/')[1] ?? 'gif').replace('jpeg', 'jpg');
       const base = p.name.replace(/[\\/:*?"<>|]+/g, '').slice(0, 40).trim() || 'GIF';
-      onSend(new File([blob], `${base}.${ext}`, { type: blob.type || 'image/gif' }));
-      remember({ src: p.src, preview: p.preview, name: p.name, key: p.key });
-      if (p.key) notePick(p.key);
       onClose();
+      // Only a GIF that was really sent counts as recent and towards Popular.
+      const sent = await onSend(new File([blob], `${base}.${ext}`, { type: blob.type || 'image/gif' }));
+      if (sent) {
+        remember({ src: p.src, preview: p.preview, name: p.name, key: p.key });
+        if (p.key) notePick(p.key);
+      }
     } catch (e) {
       setMsg(errorText(e));
     } finally {
