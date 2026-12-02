@@ -1,7 +1,9 @@
 import { signal } from '@preact/signals';
 import type { PgLobbyState, PgSummary } from '@mol/shared/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { gameById, openGame } from '../ui/games/catalog.ts';
 import { sendWs } from './chat.ts';
+import { showBalloon } from './store.ts';
 
 /**
  * Client side of public (server-run) games. See docs/games-api.md.
@@ -15,8 +17,56 @@ const snapListeners = new Map<string, Set<SnapListener>>();
 const eventListeners = new Map<string, Set<EventListener>>();
 const key = (game: string, room: string) => `${game}\u0000${room}`;
 
+/** Lobbies this window is in (no "join us" toasts for those). */
+const joined = new Set<string>();
+const lastToast = new Map<string, number>();
+const TOAST_QUIET_MS = 10 * 60 * 1000;
+const TOAST_AT = [1, 2, 4, 8, 12, 16, 20];
+const NOTIFY_KEY = 'mol.games.notify';
+
+/** "4 people are playing MOL Ski Open — join them!" toasts (per device; on by default). */
+export const gameToasts = signal(readNotify());
+function readNotify(): boolean {
+  try {
+    return localStorage.getItem(NOTIFY_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+export function setGameToasts(on: boolean): void {
+  gameToasts.value = on;
+  try {
+    localStorage.setItem(NOTIFY_KEY, on ? '1' : '0');
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** Whether a head-count change is worth a toast: it crossed 1, 2, 4, 8... upwards. */
+export function crossedUp(before: number, after: number): number | null {
+  const hit = TOAST_AT.filter((n) => before < n && after >= n);
+  return hit.length ? hit[hit.length - 1] : null;
+}
+
+function maybeToast(prev: PgSummary[], next: PgSummary[]) {
+  if (!gameToasts.value) return;
+  for (const s of next) {
+    const before = prev.find((p) => p.game === s.game)?.members ?? 0;
+    if (!crossedUp(before, s.members) || joined.has(key(s.game, 'public'))) continue;
+    if (Date.now() - (lastToast.get(s.game) ?? 0) < TOAST_QUIET_MS) continue;
+    const def = gameById(s.game);
+    if (!def) continue;
+    lastToast.set(s.game, Date.now());
+    const who = s.members === 1 ? 'Someone is' : `${s.members} people are`;
+    showBalloon(def.name, `${who} playing ${def.name}. Click to join them!`, () => openGame(s.game));
+  }
+}
+
 export function handlePgMessage(msg: { t: string; [k: string]: any }): void {
-  if (msg.t === 'pg-summary') pgSummary.value = msg.games;
+  if (msg.t === 'pg-summary') {
+    maybeToast(pgSummary.value, msg.games);
+    pgSummary.value = msg.games;
+  }
   else if (msg.t === 'pg-lobby') {
     const next = new Map(lobbies.value);
     next.set(key(msg.lobby.game, msg.lobby.room), msg.lobby);
@@ -55,6 +105,7 @@ export function usePublicGame(
     const k = key(game, room);
     const offSnap = listen<SnapListener>(snapListeners, k, (t, s) => h.current.onSnap?.(t, s));
     const offEvent = listen<EventListener>(eventListeners, k, (e) => h.current.onEvent?.(e));
+    joined.add(k);
     const join = () => sendWs({ t: 'pg-join', game, room, mode: h.current.mode });
     join();
     // Rejoin after a reconnect (the server drops players whose connection closed).
@@ -64,6 +115,7 @@ export function usePublicGame(
       offSnap();
       offEvent();
       window.removeEventListener('mol:reconnected', join);
+      joined.delete(k);
       sendWs({ t: 'pg-leave', game, room });
     };
   }, [game, room]);

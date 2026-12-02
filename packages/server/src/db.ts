@@ -251,6 +251,26 @@ CREATE INDEX IF NOT EXISTS name_changes_user ON name_changes(user_id, created_at
 );`);
     },
   },
+  {
+    version: 7,
+    name: 'game scores',
+    up: (db) => {
+      // Results of public (server-run) game rounds, for the day/week leaderboards.
+      db.exec(`CREATE TABLE IF NOT EXISTS game_scores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  game TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  round INTEGER NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  place INTEGER NOT NULL,
+  players INTEGER NOT NULL,
+  score TEXT NOT NULL,
+  value REAL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS game_scores_game ON game_scores(game, mode, at);`);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.reduce((v, m) => Math.max(v, m.version), 1);

@@ -12,8 +12,8 @@ describe('MOL Ski Open', () => {
       ['dnf-near', r(300, null)],
     ]);
     expect(rankSki('race', racers)).toEqual([
-      { id: 'fast', score: '1:02.4' },
-      { id: 'slow', score: '1:35.0' },
+      { id: 'fast', score: '1:02.4', value: -62_400 },
+      { id: 'slow', score: '1:35.0', value: -95_000 },
       { id: 'dnf-far', score: 'DNF · 1200 m' },
       { id: 'dnf-near', score: 'DNF · 300 m' },
     ]);
@@ -46,7 +46,7 @@ describe('MOL Ski Open', () => {
     expect(inst.results()).toBeNull();
     for (let i = 0; i < 300 * skiOpen.tickHz; i++) inst.tick();
     expect(inst.results()).toEqual([
-      { id: 'a', score: '1:10.0' },
+      { id: 'a', score: '1:10.0', value: -70_000 },
       { id: 'b', score: 'DNF · 0 m' },
     ]);
   });

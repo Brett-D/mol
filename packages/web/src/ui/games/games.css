@@ -100,3 +100,42 @@
   color: #2a6a2a;
   font-style: italic;
 }
+
+/* Public game leaderboards (leaderboard.tsx) */
+.pg-board {
+  font-size: 11px;
+}
+.pg-board-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.pg-board-tabs button {
+  border: 1px solid #919b9c;
+  background: linear-gradient(#fff, #ecebe5);
+  padding: 1px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.pg-board-tabs button.on {
+  font-weight: bold;
+  border-top: 2px solid #ffc83c;
+}
+.pg-board-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pg-board-table th,
+.pg-board-table td {
+  text-align: left;
+  padding: 1px 4px;
+  border-bottom: 1px solid #e0dfe3;
+}
+.pg-board-table tr.me {
+  background: #fff6c8;
+  font-weight: bold;
+}
+.games-notify {
+  margin-top: 6px;
+  font-size: 11px;
+}

@@ -8,6 +8,8 @@ const RESULTS_MS = 8_000;
 const INPUTS_PER_SEC = 60;
 
 type Send = (userId: string, msg: ServerWsMsg) => void;
+/** A public round finished with a ranking (for leaderboards). */
+export type OnResults = (r: { game: string; mode: string; room: string; round: number; ranking: PgRanking[] }) => void;
 
 class Lobby {
   phase: PgPhase = 'waiting';
@@ -30,6 +32,7 @@ class Lobby {
     private send: Send,
     private onChange: () => void,
     private onEmpty: () => void,
+    private onResults?: OnResults,
   ) {}
 
   state(): PgLobbyState {
@@ -175,6 +178,13 @@ class Lobby {
   }
 
   private endRound(results: PgRanking[]) {
+    if (results.length) {
+      try {
+        this.onResults?.({ game: this.mod.id, mode: this.mode, room: this.room, round: this.round, ranking: results });
+      } catch (e) {
+        console.error('saving game results failed', e);
+      }
+    }
     if (this.loop) clearInterval(this.loop);
     this.loop = null;
     this.inst = null;
@@ -217,6 +227,7 @@ export class LobbyManager {
   constructor(
     private hub: Hub,
     private nameOf: (userId: string) => string,
+    private onResults?: OnResults,
   ) {}
 
   register(mod: PgModule): void {
@@ -247,7 +258,7 @@ export class LobbyManager {
       lobby = new Lobby(mod, room, m, this.send, () => this.summaryChanged(room), () => {
         this.lobbies.delete(k);
         this.summaryChanged(room);
-      });
+      }, this.onResults);
       this.lobbies.set(k, lobby);
     }
     const r = lobby.join({ id: userId, name: this.nameOf(userId) });

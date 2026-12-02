@@ -818,7 +818,7 @@ describe('public game lobbies', () => {
           snapshot: () => ({ ticks, score: Object.fromEntries(score), seed: ctx.seed, mode: ctx.mode }),
           results: () => {
             const done = [...score].find(([, s]) => s >= 3);
-            return done ? [...score].sort((a, b) => b[1] - a[1]).map(([id, s]) => ({ id, score: `${s}` })) : null;
+            return done ? [...score].sort((a, b) => b[1] - a[1]).map(([id, s]) => ({ id, score: `${s}`, value: s })) : null;
           },
         };
       },
@@ -841,7 +841,11 @@ describe('public game lobbies', () => {
     for (let i = 0; i < 3; i++) a.send(JSON.stringify({ t: 'pg-in', game: 'test-count', input: { add: 99 } }));
     await waitFor(() => got.some((m) => m.t === 'pg-lobby' && m.lobby.phase === 'results'));
     const res = got.find((m) => m.t === 'pg-lobby' && m.lobby.phase === 'results').lobby.results;
-    expect(res[0]).toEqual({ id: admin.id, score: '3' });
+    expect(res[0]).toEqual({ id: admin.id, score: '3', value: 3 });
+    const board = (await bob.req('GET', '/api/games/test-count/leaderboard?mode=first-to-3&period=day')).body;
+    expect(board[0]).toMatchObject({ userId: admin.id, best: '3', value: 3, wins: 1, rounds: 1 });
+    expect(board[1]).toMatchObject({ userId: bob.id, wins: 0, rounds: 1 });
+    expect((await bob.req('GET', '/api/games/test-count/leaderboard?mode=first-to-3&period=year')).status).toBe(400);
     expect(got.filter((m) => m.t === 'pg-snap').every((m) => m.snap.mode === 'first-to-3')).toBe(true);
 
     // Closing the last connection leaves the lobby; an empty lobby goes away.

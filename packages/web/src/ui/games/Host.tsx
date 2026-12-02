@@ -2,7 +2,7 @@ import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useWin } from '../components/common.tsx';
 import { api } from '../../lib/api.ts';
-import { pgSummary } from '../../state/publicGames.ts';
+import { gameToasts, pgSummary, setGameToasts } from '../../state/publicGames.ts';
 import { type GameDef, gameById, openGame, PUBLIC_GAMES, SOLO_GAMES } from './catalog.ts';
 import './games.css';
 
@@ -55,6 +55,12 @@ export function GamesFolder() {
         return tile(g, `Public game lobby · ${n ? `${n} playing` : 'nobody yet'}`);
       })}
       {SOLO_GAMES.map((g) => tile(g))}
+      {PUBLIC_GAMES.length > 0 && (
+        <label class="check games-notify">
+          <input type="checkbox" checked={gameToasts.value} onChange={(e) => setGameToasts((e.target as HTMLInputElement).checked)} />
+          Tell me when people start playing public games
+        </label>
+      )}
     </div>
   );
 }

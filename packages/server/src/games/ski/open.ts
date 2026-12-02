@@ -50,7 +50,7 @@ export function rankSki(mode: string, racers: Map<string, Racer>): PgRanking[] {
   finished.sort((a, b) => (byTime ? a[1].done! - b[1].done! : b[1].done! - a[1].done!) || a[1].doneAt - b[1].doneAt);
   dnf.sort((a, b) => b[1].m - a[1].m);
   return [
-    ...finished.map(([id, r]) => ({ id, score: byTime ? fmtRaceTime(r.done!) : `${Math.round(r.done!)} m` })),
+    ...finished.map(([id, r]) => ({ id, score: byTime ? fmtRaceTime(r.done!) : `${Math.round(r.done!)} m`, value: byTime ? -r.done! : r.done! })),
     ...dnf.map(([id, r]) => ({ id, score: `DNF · ${Math.round(r.m)} m` })),
   ];
 }

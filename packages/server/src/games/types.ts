@@ -16,6 +16,11 @@ export interface PgRanking {
   id: string;
   /** Shown as-is in the results ("1:02.4", "12 frags", ...). */
   score: string;
+  /**
+   * Optional number for the day/week leaderboards: HIGHER IS BETTER (negate times). Players without one
+   * (e.g. DNF) still count for rounds played and wins.
+   */
+  value?: number;
 }
 
 /** What the lobby manager gives a game instance. */

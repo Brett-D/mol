@@ -32,6 +32,12 @@ interface PgModule {
   create(ctx: PgContext, players: PgPlayer[]): PgInstance;
 }
 
+interface PgRanking {
+  id: string;
+  score: string;   // shown as-is: "1:02.4", "12 KOs", "DNF · 300 m"
+  value?: number;  // optional, for leaderboards: HIGHER IS BETTER (negate times)
+}
+
 interface PgContext {
   seed: number;           // per round
   mode: string;
@@ -45,7 +51,7 @@ interface PgInstance {
   input(userId: string, input: unknown): void; // untrusted JSON: validate everything
   tick(): void;                            // advance exactly one tick
   snapshot(forUserId: string): unknown;    // return the same object for everyone to serialize once
-  results(): { id: string; score: string }[] | null; // non-null = round over
+  results(): PgRanking[] | null;            // non-null = round over
 }
 ```
 
@@ -84,6 +90,12 @@ Server → client:
 ```
 
 `GET /api/games/public` returns the current `PgSummary[]`.
+
+Rankings of rounds in the public lobby are saved for leaderboards (chat-room rounds aren't).
+`GET /api/games/<game>/leaderboard?mode=<mode>&period=day|week|all` returns
+`{ userId, best, value, wins, rounds }[]`: best result (highest `value`), wins (1st place with 2+
+players) and rounds played; "day" and "week" are the last 24 hours and 7 days. On the web side,
+`<PublicLeaderboard game mode />` from `packages/web/src/ui/games/leaderboard.tsx` shows it.
 
 `room` is `'public'` for the always-on lobby. For a match started from a chat, use the chat invite's
 `session` id as the room, so only the people with the (end-to-end encrypted) invite know it.
