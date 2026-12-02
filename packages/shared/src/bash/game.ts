@@ -49,6 +49,8 @@ export class BashGame {
   private rosterSent = -1;
   private common: Omit<Snapshot, 'ack' | 'me'> | null = null;
   private botN = 0;
+  /** world.events from the last tick; anything after them was raised between ticks and waits for the next snapshot. */
+  private tickEvents = 0;
   /** Tick timing (ms) for the load test. */
   stats = { ticks: 0, totalMs: 0, maxMs: 0, lastMs: 0 };
 
@@ -119,16 +121,15 @@ export class BashGame {
       if (seat.queue.length > 30) seat.queue.splice(0, seat.queue.length - 30);
     } else if (msg.t === 'buy' && typeof msg.item === 'string' && SHOP.some((s) => s.id === msg.item)) {
       this.world.buy(p, msg.item as ShopItem);
-    } else if (msg.t === 'team' && (msg.team === 0 || msg.team === 1)) {
-      this.world.setTeam(p, msg.team);
-      this.rosterVer++;
     }
+
   }
 
   tick(): void {
     const t0 = this.now();
     const w = this.world;
-    w.events = [];
+    // Keep events raised between ticks (shop purchases, joins) for the next snapshot.
+    w.events = w.events.slice(this.tickEvents);
     for (const seat of this.seats.values()) {
       const p = w.players.get(seat.pid);
       if (!p) continue;
@@ -149,6 +150,7 @@ export class BashGame {
       }
     }
     w.step(TICK_DT);
+    this.tickEvents = w.events.length;
     this.common = null;
     const ms = this.now() - t0;
     this.stats.ticks++;
@@ -180,7 +182,7 @@ export class BashGame {
       dr: w.drops.map((d) => [d.id, POWER_INDEX[d.kind], r(d.x), r(d.y), Math.round(d.life * 10)]),
       pf: w.performers.map((f) => [f.lvl, r(f.yaw), Math.round(f.t * 10)]),
       tu: w.gadgets.map((g) => [g.type, r(g.x), r(g.y), Math.round(g.life * 10)]),
-      ev: w.events,
+      ev: w.events.slice(),
       m: { left: Math.round(limit > 0 ? limit - w.elapsed : w.elapsed), over: w.over, teams: w.teamFrags, ...(w.winner ? { winner: w.winner } : {}) },
       ...(w.tick % 10 === 0 || w.events.some((e) => e.e === 'kill' || e.e === 'mobdown') ? { sc: w.scores() } : {}),
       ...(w.surv ? { sv: w.survivalInfo() } : {}),

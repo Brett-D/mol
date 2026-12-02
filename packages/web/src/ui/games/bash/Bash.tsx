@@ -42,6 +42,9 @@ import { BashClient, type Link, type LinkPhase, LocalServer } from './client.ts'
 import { enableGyro, Input } from './input.ts';
 import { Renderer } from './render.ts';
 import { type Banner, type FeedItem, Scene } from './scene.ts';
+import { buildFrame } from './ents.ts';
+import { billboards } from './classic.ts';
+import { Renderer3D, webgl2Available } from './three/render3d.ts';
 import './bash.css';
 
 // ---------------------------------------------------------------- settings
@@ -52,6 +55,10 @@ interface Settings {
   gyro: boolean;
   sound: boolean;
   quality: 'low' | 'medium' | 'high';
+  /** Real 3D (WebGL) or the Classic 2.5D raycaster. */
+  renderer: '3d' | 'classic';
+  /** Dithered, scanlined CRT look (3D). */
+  crt: boolean;
 }
 const SETTINGS_KEY = 'mol.bash.settings';
 const BEST_KEY = 'mol.bash.best';
@@ -59,7 +66,7 @@ const QUALITY_H = { low: 140, medium: 180, high: 240 };
 
 function loadSettings(): Settings {
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const base: Settings = { reduceMotion: reduce, sensitivity: 1, gyro: false, sound: true, quality: isTouch() ? 'low' : 'medium' };
+  const base: Settings = { reduceMotion: reduce, sensitivity: 1, gyro: false, sound: true, quality: isTouch() ? 'low' : 'medium', renderer: webgl2Available() ? '3d' : 'classic', crt: false };
   try {
     return { ...base, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
   } catch {
@@ -448,12 +455,24 @@ function SettingsForm({ settings, setSettings }: { settings: Settings; setSettin
         {s.sensitivity.toFixed(1)}
       </label>
       <label>
-        Picture{' '}
-        <select value={s.quality} onChange={(e) => setSettings({ ...s, quality: (e.target as HTMLSelectElement).value as Settings['quality'] })}>
-          <option value="low">Chunky (fastest)</option>
-          <option value="medium">Classic</option>
-          <option value="high">Sharp</option>
+        Graphics{' '}
+        <select value={s.renderer} onChange={(e) => setSettings({ ...s, renderer: (e.target as HTMLSelectElement).value as Settings['renderer'] })}>
+          <option value="3d" disabled={!webgl2Available()}>
+            3D
+          </option>
+          <option value="classic">Classic 2.5D</option>
         </select>
+      </label>
+      <label>
+        Quality{' '}
+        <select value={s.quality} onChange={(e) => setSettings({ ...s, quality: (e.target as HTMLSelectElement).value as Settings['quality'] })}>
+          <option value="low">Low (fastest, chunky pixels)</option>
+          <option value="medium">Medium</option>
+          <option value="high">High (sharp)</option>
+        </select>
+      </label>
+      <label class="check">
+        <input type="checkbox" checked={s.crt} onChange={(e) => setSettings({ ...s, crt: (e.target as HTMLInputElement).checked })} /> CRT look (dither and scanlines)
       </label>
     </div>
   );
@@ -510,6 +529,8 @@ const FX_LABEL: Partial<Record<FxKey, [string, string]>> = {
 function Game({ session, settings, setSettings, onExit }: { session: Session; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvas3dRef = useRef<HTMLCanvasElement>(null);
+  const [use3d, setUse3d] = useState(false);
   const [hud, setHud] = useState<Hud | null>(null);
   const [phase, setPhase] = useState<LinkPhase>({ phase: 'playing' });
   const [overlay, setOverlay] = useState<'none' | 'scores' | 'shop' | 'pause' | 'wheel'>('none');
@@ -527,6 +548,8 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
   });
   refs.current.settings = settings;
   refs.current.overlay = overlay;
+  const setSettingsRef = useRef(setSettings);
+  setSettingsRef.current = setSettings;
   // Menus need the mouse back.
   useEffect(() => {
     if ((overlay === 'pause' || overlay === 'shop') && document.pointerLockElement) document.exitPointerLock?.();
@@ -534,10 +557,16 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
 
   useEffect(() => {
     const canvas = canvasRef.current!;
+    const canvas3d = canvas3dRef.current!;
     const wrap = wrapRef.current!;
     buildArt();
     const renderer = new Renderer();
-    const input = new Input(canvas);
+    let r3d: Renderer3D | null = null;
+    let r3dFailed = !webgl2Available();
+    let shown3d = false;
+    // Watch the frame rate for the first seconds of 3D and step down if the device can't keep up.
+    let perf = { frames: 0, since: 0 };
+    const input = new Input(wrap);
     let client: BashClient | null = null;
     const link = session.connect(
       (s) => client?.onSnap(s),
@@ -575,7 +604,7 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
       if (k === 'Escape') setOverlay((o) => (o === 'none' ? 'pause' : 'none'));
     };
     const onLock = () => {
-      const l = document.pointerLockElement === canvas;
+      const l = document.pointerLockElement === wrap;
       setLocked(l);
       if (!l && !touch && refs.current.overlay === 'none') setOverlay('pause');
     };
@@ -650,35 +679,86 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
       const moving = Math.hypot(inp.mx, inp.my) > 0.1 && me?.st === 'alive';
       if (moving) bob += dt * 7;
       const sway = wasted && !st.reduceMotion;
-      const H = QUALITY_H[st.quality];
-      const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 16 / 9;
-      renderer.resize(aspect, H);
-      if (canvas.width !== renderer.W || canvas.height !== renderer.H) {
-        canvas.width = renderer.W;
-        canvas.height = renderer.H;
-      }
       const down = me?.st === 'downed' || me?.st === 'dead';
-      const cam = {
-        x: (me?.x ?? c.map.w / 2) + c.errX,
-        y: (me?.y ?? c.map.h / 2) + c.errY,
-        eye: (me?.z ?? 0) + (down ? 0.22 : EYE),
-        yaw: c.yaw + (sway ? Math.sin(time * 1.7) * 0.05 : 0),
-        pitch: c.pitch,
-        shift: (moving && !st.reduceMotion ? Math.abs(Math.sin(bob)) * H * 0.012 : 0) + (sway ? Math.sin(time * 2.3) * H * 0.04 : 0),
-      };
-      const sprites = scene.billboards(cam, time);
-      renderer.render(c.map, cam, sprites, scene.parts, me && me.st === 'alive' ? { w: weapon, firing: localCd > fireCooldown(me, weapon) * 0.6, bob, kick: scene.kick } : null);
-      ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = 1;
-      ctx.drawImage(renderer.canvas, 0, 0);
-      if (sway) {
-        // Double vision.
-        ctx.globalAlpha = 0.35;
-        ctx.drawImage(renderer.canvas, Math.sin(time * 1.9) * renderer.W * 0.02 + 3, Math.cos(time * 1.4) * 2);
-        ctx.globalAlpha = 1;
+      const camX = (me?.x ?? c.map.w / 2) + c.errX;
+      const camY = (me?.y ?? c.map.h / 2) + c.errY;
+      const camYaw = c.yaw + (sway ? Math.sin(time * 1.7) * 0.05 : 0);
+      const frame = buildFrame(c, scene, { x: camX, y: camY, yaw: camYaw }, time);
+      scene.targetName = frame.target;
+      const view = me && me.st === 'alive' ? { w: weapon, firing: localCd > fireCooldown(me, weapon) * 0.6, bob, kick: scene.kick } : null;
+      const want3d = st.renderer === '3d' && !r3dFailed;
+      if (want3d && (!r3d || r3d.quality !== st.quality)) {
+        r3d?.dispose();
+        try {
+          r3d = new Renderer3D(canvas3d, c.map, st.quality, st.crt);
+          perf = { frames: 0, since: now };
+        } catch {
+          r3d = null;
+          r3dFailed = true;
+        }
       }
-      canvas.style.filter = sway ? `blur(${(0.6 + Math.sin(time * 2) * 0.4).toFixed(2)}px)` : '';
-
+      if (want3d && r3d) {
+        r3d.setCrt(st.crt);
+        r3d.render(
+          { x: camX, y: camY, eye: (me?.z ?? 0) + (down ? 0.22 : EYE) + (moving && !st.reduceMotion ? Math.abs(Math.sin(bob)) * 0.012 : 0), yaw: camYaw, pitch: c.pitch + (sway ? Math.sin(time * 2.3) * 0.04 : 0), roll: sway ? Math.sin(time * 1.3) * 0.08 : 0 },
+          frame.ents,
+          scene.parts,
+          scene.pops,
+          view,
+          time,
+          dt,
+          canvas3d.clientWidth || 640,
+          canvas3d.clientHeight || 360,
+        );
+        canvas3d.style.filter = sway ? `blur(${(0.5 + Math.sin(time * 2) * 0.4).toFixed(2)}px)` : '';
+        // Too slow? Drop to Low, then to Classic 2.5D.
+        perf.frames++;
+        if (now - perf.since > 5000) {
+          const fps = (perf.frames * 1000) / (now - perf.since);
+          perf = { frames: 0, since: now };
+          if (fps < 24 && document.visibilityState === 'visible') {
+            if (st.quality !== 'low') {
+              setSettingsRef.current({ ...st, quality: 'low' });
+              scene.banner('Switched to Low quality', 'for a smoother game (change it in the menu)', 'info', 3000);
+            } else {
+              setSettingsRef.current({ ...st, renderer: 'classic' });
+              scene.banner('Switched to Classic 2.5D', 'This device runs the 3D look slowly', 'info', 3000);
+            }
+          }
+        }
+      } else {
+        const H = QUALITY_H[st.quality];
+        const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 16 / 9;
+        renderer.resize(aspect, H);
+        if (canvas.width !== renderer.W || canvas.height !== renderer.H) {
+          canvas.width = renderer.W;
+          canvas.height = renderer.H;
+        }
+        const cam = {
+          x: camX,
+          y: camY,
+          eye: (me?.z ?? 0) + (down ? 0.22 : EYE),
+          yaw: camYaw,
+          pitch: c.pitch,
+          shift: (moving && !st.reduceMotion ? Math.abs(Math.sin(bob)) * H * 0.012 : 0) + (sway ? Math.sin(time * 2.3) * H * 0.04 : 0),
+        };
+        renderer.render(c.map, cam, billboards(frame.ents, cam, time), scene.parts, view);
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalAlpha = 1;
+        ctx.drawImage(renderer.canvas, 0, 0);
+        if (sway) {
+          // Double vision.
+          ctx.globalAlpha = 0.35;
+          ctx.drawImage(renderer.canvas, Math.sin(time * 1.9) * renderer.W * 0.02 + 3, Math.cos(time * 1.4) * 2);
+          ctx.globalAlpha = 1;
+        }
+        canvas.style.filter = sway ? `blur(${(0.6 + Math.sin(time * 2) * 0.4).toFixed(2)}px)` : '';
+      }
+      const is3d = want3d && !!r3d;
+      if (is3d !== shown3d) {
+        shown3d = is3d;
+        setUse3d(is3d);
+      }
       if (now - lastHud > 90) {
         lastHud = now;
         setHud(makeHud(c, scene));
@@ -695,6 +775,7 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
       window.removeEventListener('resize', onResize);
       input.destroy();
       link.close();
+      r3d?.dispose();
       delete (window as unknown as { __bash?: unknown }).__bash;
       if (document.fullscreenElement === wrap) void document.exitFullscreen().catch(() => undefined);
     };
@@ -713,7 +794,9 @@ function Game({ session, settings, setSettings, onExit }: { session: Session; se
 
   return (
     <div class="bash-game" ref={wrapRef} data-testid="bash-game">
-      <canvas ref={canvasRef} class="bash-canvas" onClick={() => !touch && !locked && overlay === 'none' && startPlay()} />
+      <canvas ref={canvasRef} class="bash-canvas" style={{ display: use3d ? 'none' : 'block' }} onClick={() => !touch && !locked && overlay === 'none' && startPlay()} />
+      <canvas ref={canvas3dRef} class="bash-canvas" style={{ display: use3d ? 'block' : 'none' }} onClick={() => !touch && !locked && overlay === 'none' && startPlay()} />
+      {settings.crt && <div class="bash-crt" />}
       {settings.reduceMotion && hud?.tier === 'wasted' && <div class="bash-vignette" />}
       {hud && (
         <>
@@ -924,6 +1007,9 @@ function makeHud(c: BashClient, scene: Scene): Hud {
 
 function TouchControls({ input, hud, coop, onOverlay }: { input: Input | null; hud: Hud; coop: boolean; onOverlay: (o: 'scores' | 'shop' | 'pause' | 'wheel') => void }) {
   const [, tick] = useState(0);
+  // Overlays unmount these controls mid-press: never leave a button or stick held down.
+  useEffect(() => () => input?.releaseTouch(), [input]);
+  if (input && hud.fx.tequila <= 0) input.touchDash = false;
   if (!input) return null;
   const zone = (which: 'move' | 'look') => ({
     onPointerDown: (e: PointerEvent) => {

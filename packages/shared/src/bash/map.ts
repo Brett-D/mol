@@ -107,6 +107,29 @@ export function parseMap(id: string, name: string, rows: string[], opts: { outdo
   });
   for (let x = 0; x < w; x++) if (!m.wall[x] || !m.wall[(h - 1) * w + x]) throw new Error(`map ${id}: open edge at column ${x}`);
   for (let y = 0; y < h; y++) if (!m.wall[y * w] || !m.wall[y * w + w - 1]) throw new Error(`map ${id}: open edge at row ${y}`);
+  // Markers (spawns, pickups...) take the floor around them, so they don't show as carpet patches on
+  // marble or wood. Never water, which would slow people down.
+  rows.forEach((row, y) => {
+    for (let x = 0; x < w; x++) {
+      const c = row[x];
+      if (WALL_CHARS.includes(c) || c in FLOOR_CHARS || c === '.' || c === 'P' || c === 'f') continue;
+      const count = new Map<number, number>();
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const n = rows[y + dy]?.[x + dx];
+        if (n === undefined || WALL_CHARS.includes(n)) continue;
+        const f = m.floor[(y + dy) * w + x + dx];
+        if (f !== F_WATER) count.set(f, (count.get(f) ?? 0) + 1);
+      }
+      let best = -1;
+      for (const [f, k] of count) if (best < 0 || k > (count.get(best) ?? 0)) best = f;
+      if (best >= 0) m.floor[y * w + x] = best;
+    }
+  });
   if (m.bachelor) m.decor.push({ ...m.bachelor, kind: 'throne', solid: true });
   computeFlow(m);
   return m;

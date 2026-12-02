@@ -158,7 +158,7 @@ export class BashClient {
     if (s.roster) {
       this.roster = new Map(s.roster.map((r) => [r.id, r]));
     }
-    if (s.sc) for (const r of s.sc) this.scores.set(r.id, r);
+    if (s.sc) this.scores = new Map(s.sc.map((r) => [r.id, r]));
     this.snaps.push(s);
     while (this.snaps.length > 30) this.snaps.shift();
     this.latest = s;

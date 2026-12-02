@@ -465,12 +465,6 @@ export class World {
     for (const pr of this.projs) if (pr.owner === id) pr.owner = 0;
   }
 
-  setTeam(p: Player, team: number): void {
-    if (this.cfg.mode !== 'teams' || (team !== 0 && team !== 1) || p.team === team) return;
-    p.team = team;
-    this.spawn(p);
-  }
-
   spawn(p: Player): void {
     const sp = this.map.spawns;
     const list = this.cfg.mode === 'teams' ? sp[p.team] : [...sp[0], ...sp[1]];
@@ -711,7 +705,7 @@ export class World {
     if (a && a !== v) {
       a.frags++;
       if (this.cfg.mode === 'teams') this.teamFrags[a.team]++;
-    } else {
+    } else if (a === v) {
       v.frags--;
       if (this.cfg.mode === 'teams') this.teamFrags[v.team]--;
     }

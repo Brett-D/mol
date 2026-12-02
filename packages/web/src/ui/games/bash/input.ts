@@ -137,6 +137,12 @@ export class Input {
     this.tapped |= btn;
   }
 
+  /** Lets go of every on-screen control (when they're hidden mid-press). */
+  releaseTouch(): void {
+    this.touchFire = this.touchJump = this.touchUse = this.touchDash = false;
+    this.move = this.look = null;
+  }
+
   // ---- touch sticks (called by the on-screen controls)
   stickStart(which: 'move' | 'look', id: number, x: number, y: number): void {
     const s = { id, ox: x, oy: y, x, y };

@@ -375,7 +375,7 @@ export interface Snapshot {
   sv?: SurvivalInfo;
 }
 
-export type ClientMsg = { t: 'cmds'; c: Cmd[] } | { t: 'buy'; item: ShopItem } | { t: 'team'; team: number };
+export type ClientMsg = { t: 'cmds'; c: Cmd[] } | { t: 'buy'; item: ShopItem };
 
 // flags in the compact player array
 export const PF_WASTED = 1;

@@ -363,6 +363,18 @@ describe('BashGame (the public-game instance)', () => {
     expect(p.lastSeq).toBe(3);
   });
 
+  it('delivers events raised between ticks, like a shop purchase', () => {
+    const g = new BashGame(cfg({ mode: 'survival' }), 1, [{ id: 'u1', name: 'Max' }]);
+    g.tick();
+    g.snapshot('u1');
+    g.world.players.get(g.pidOf('u1')!)!.cash = 50;
+    g.input('u1', { t: 'buy', item: 'water' });
+    g.tick();
+    expect(g.snapshot('u1').ev.map((e) => e.e)).toContain('buy');
+    g.tick();
+    expect(g.snapshot('u1').ev.map((e) => e.e)).not.toContain('buy');
+  });
+
   it('ends the round at the frag limit with a ranking', () => {
     const g = new BashGame(cfg({ fragLimit: 10 }), 1, [{ id: 'a', name: 'A' }]);
     expect(g.results()).toBeNull();
