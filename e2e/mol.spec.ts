@@ -137,6 +137,39 @@ test('IMs are delivered, with smileys, typing indicators and sounds of a door', 
   await expect(maxIm.locator('.typing-line')).not.toContainText('typing', { timeout: 10_000 });
 });
 
+test('cancelling the file picker never leaves windows stuck', async () => {
+  const im = await imWindow(max);
+  const chooser = max.waitForEvent('filechooser');
+  await im.getByTitle('Send a picture').click();
+  await chooser;
+  // The picker was cancelled: browsers fire "cancel" on the input and never a mouse-up for the page.
+  await im.locator('input[type=file][accept="image/*"]').dispatchEvent('cancel');
+  await expect(im.getByRole('textbox', { name: 'Message' })).toBeFocused();
+
+  // Simulate a press whose release was swallowed by a native dialog.
+  const title = im.locator('.xp-title');
+  const tb = (await title.boundingBox())!;
+  await title.evaluate((el, p) => {
+    el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 99, button: 0, buttons: 1, clientX: p.x, clientY: p.y, bubbles: true }));
+  }, { x: tb.x + 100, y: tb.y + 12 });
+  await max.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const before = (await title.boundingBox())!;
+  await max.mouse.move(before.x + 150, before.y + 10);
+  await max.mouse.move(before.x + 250, before.y + 120, { steps: 4 });
+  const after = (await title.boundingBox())!;
+  expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThan(2);
+
+  const bl = win(max, 'buddylist');
+  await bl.locator('.xp-title').click({ position: { x: 60, y: 12 } });
+  await expect(max.locator('.xp-window[data-win=buddylist]')).not.toHaveClass(/inactive/);
+  await title.click({ position: { x: 200, y: 12 } });
+  await expect(max.locator('.xp-window[data-win=im]')).not.toHaveClass(/inactive/);
+  await im.getByRole('textbox', { name: 'Message' }).click();
+  await im.getByRole('textbox', { name: 'Message' }).pressSequentially('still works');
+  await expect(im.getByRole('textbox', { name: 'Message' })).toContainText('still works');
+  await im.getByRole('textbox', { name: 'Message' }).fill('');
+});
+
 test('a second device sees the full encrypted history', async () => {
   const { ctx, page } = await newUser(browser);
   await page.goto('/');

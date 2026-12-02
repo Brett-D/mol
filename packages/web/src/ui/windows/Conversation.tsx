@@ -281,6 +281,16 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
     }
   };
 
+  // Close any menu first and restore focus when the native picker is cancelled.
+  const pick = (input: HTMLInputElement | null) => {
+    setPicker(null);
+    setAttachMenu(null);
+    input?.click();
+  };
+  const onPickerCancel = () => {
+    if (!phone) ed.current?.focus();
+  };
+
   const insertSmiley = (id: string) => {
     const s = SMILEYS.find((x) => x.id === id);
     exec('insertHTML', `<img class="smiley" data-smiley="${id}" src="/smileys/${id}.png" alt="${s?.codes[0] ?? ''}">`);
@@ -329,10 +339,10 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
       <button class="fbtn" title="Insert link" onClick={addLink} style={{ color: '#0000ee', textDecoration: 'underline', fontWeight: 'bold' }}>
         link
       </button>
-      <button class="fbtn" title="Send a picture" onClick={() => picInput.current?.click()}>
+      <button class="fbtn" title="Send a picture" onClick={() => pick(picInput.current)}>
         <img src={ui('image')} alt="" />
       </button>
-      <button class="fbtn" title="Send a file" onClick={() => fileInput.current?.click()}>
+      <button class="fbtn" title="Send a file" onClick={() => pick(fileInput.current)}>
         <img src={ui('file')} alt="" />
       </button>
       <button class="fbtn" title="Insert smiley" onClick={() => setPicker(picker === 'smiley' ? null : 'smiley')}>
@@ -417,12 +427,12 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
           </button>
         )}
       </div>
-      <input ref={fileInput} type="file" multiple hidden onChange={(e) => {
+      <input ref={fileInput} type="file" multiple hidden onCancel={onPickerCancel} onChange={(e) => {
         const t = e.target as HTMLInputElement;
         if (t.files) void sendFiles(t.files, false);
         t.value = '';
       }} />
-      <input ref={picInput} type="file" accept="image/*" multiple hidden onChange={(e) => {
+      <input ref={picInput} type="file" accept="image/*" multiple hidden onCancel={onPickerCancel} onChange={(e) => {
         const t = e.target as HTMLInputElement;
         if (t.files) void sendFiles(t.files, true);
         t.value = '';
@@ -432,8 +442,8 @@ function Composer({ convId, disabled, onSent }: { convId: string; disabled?: str
           at={attachMenu}
           onClose={() => setAttachMenu(null)}
           items={[
-            { label: 'Photo or picture', onClick: () => picInput.current?.click() },
-            { label: 'File', onClick: () => fileInput.current?.click() },
+            { label: 'Photo or picture', onClick: () => pick(picInput.current) },
+            { label: 'File', onClick: () => pick(fileInput.current) },
             { label: 'Smiley', onClick: () => setPicker('smiley') },
             { label: 'Link', onClick: addLink },
           ]}
@@ -486,12 +496,20 @@ function useSplitter(initial: number) {
     props: {
       onPointerDown: (e: PointerEvent) => {
         drag.current = { y: e.clientY, h };
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch {
+          /* pointer already gone */
+        }
       },
       onPointerMove: (e: PointerEvent) => {
-        if (drag.current) setH(Math.max(70, Math.min(320, drag.current.h - (e.clientY - drag.current.y))));
+        if (!drag.current) return;
+        if (e.buttons === 0) return void (drag.current = null);
+        setH(Math.max(70, Math.min(320, drag.current.h - (e.clientY - drag.current.y))));
       },
       onPointerUp: () => (drag.current = null),
+      onPointerCancel: () => (drag.current = null),
+      onLostPointerCapture: () => (drag.current = null),
     },
   };
 }

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { activeWin, closeWin, focusWin, minimizeWin, toggleMax, updateWin, type Win } from '../../state/windows.ts';
 
 const Glyph = {
@@ -20,6 +20,14 @@ const Glyph = {
     </svg>
   ),
 };
+
+function capture(e: PointerEvent) {
+  try {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  } catch {
+    /* pointer already gone */
+  }
+}
 
 export function XPWindow({
   win,
@@ -43,6 +51,16 @@ export function XPWindow({
   const size = useRef<{ x: number; y: number; w: number; h: number; mode: string } | null>(null);
   const close = onClose ?? (() => closeWin(win.id));
 
+  // A native dialog (like the file picker) can swallow the mouse-up. Never leave a drag or resize stuck.
+  const endAll = () => {
+    drag.current = null;
+    size.current = null;
+  };
+  useEffect(() => {
+    window.addEventListener('blur', endAll);
+    return () => window.removeEventListener('blur', endAll);
+  }, []);
+
   if (win.min) return null;
 
   const style = win.max
@@ -53,10 +71,11 @@ export function XPWindow({
     if ((e.target as HTMLElement).closest('button') || win.max) return;
     focusWin(win.id);
     drag.current = { dx: e.clientX - win.x, dy: e.clientY - win.y };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    capture(e);
   };
   const onTitleMove = (e: PointerEvent) => {
     if (!drag.current) return;
+    if (e.buttons === 0) return endAll();
     const maxX = window.innerWidth - 60;
     const maxY = window.innerHeight - 64;
     updateWin(win.id, {
@@ -72,11 +91,12 @@ export function XPWindow({
     e.stopPropagation();
     focusWin(win.id);
     size.current = { x: e.clientX, y: e.clientY, w: win.w, h: win.h, mode };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    capture(e);
   };
   const onResizeMove = (e: PointerEvent) => {
     const s = size.current;
     if (!s) return;
+    if (e.buttons === 0) return endAll();
     updateWin(win.id, {
       w: s.mode.includes('r') ? Math.max(220, s.w + e.clientX - s.x) : win.w,
       h: s.mode.includes('b') ? Math.max(140, s.h + e.clientY - s.y) : win.h,
@@ -100,6 +120,8 @@ export function XPWindow({
         onPointerDown={onTitleDown}
         onPointerMove={onTitleMove}
         onPointerUp={onTitleUp}
+        onPointerCancel={endAll}
+        onLostPointerCapture={onTitleUp}
         onDblClick={() => resizable && toggleMax(win.id)}
       >
         <img class="icon" src={icon} alt="" draggable={false} />
@@ -121,9 +143,9 @@ export function XPWindow({
       <div class="xp-body">{children}</div>
       {resizable && !win.max && (
         <>
-          <div class="xp-resize-r" onPointerDown={onResizeDown('r')} onPointerMove={onResizeMove} onPointerUp={onResizeUp} />
-          <div class="xp-resize-b" onPointerDown={onResizeDown('b')} onPointerMove={onResizeMove} onPointerUp={onResizeUp} />
-          <div class="xp-resize" onPointerDown={onResizeDown('rb')} onPointerMove={onResizeMove} onPointerUp={onResizeUp} />
+          <div class="xp-resize-r" onPointerDown={onResizeDown('r')} onPointerMove={onResizeMove} onPointerUp={onResizeUp} onPointerCancel={endAll} onLostPointerCapture={onResizeUp} />
+          <div class="xp-resize-b" onPointerDown={onResizeDown('b')} onPointerMove={onResizeMove} onPointerUp={onResizeUp} onPointerCancel={endAll} onLostPointerCapture={onResizeUp} />
+          <div class="xp-resize" onPointerDown={onResizeDown('rb')} onPointerMove={onResizeMove} onPointerUp={onResizeUp} onPointerCancel={endAll} onLostPointerCapture={onResizeUp} />
         </>
       )}
     </div>
