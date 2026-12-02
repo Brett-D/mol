@@ -1,7 +1,7 @@
 import { I_BOMB, I_FIRE, I_SPEED, type Player } from '@mol/shared/bomber';
 import { useEffect, useRef } from 'preact/hooks';
 import { activeWin } from '../../../state/windows.ts';
-import { isPhone } from '../../components/common.tsx';
+import { isPhone, ownsKeys } from '../../components/common.tsx';
 import { itemIconUrl } from './sprites.ts';
 
 /** What the player is pressing: held direction keys (latest last), the touch D-pad, and bomb presses so far. */
@@ -34,7 +34,7 @@ const BOMB_KEYS = new Set(['Space', 'KeyX']);
 /** Arrow keys/WASD and Space, only while window `winId` is the active one (always on phones). */
 export function usePadKeys(pad: Pad, winId: string): void {
   useEffect(() => {
-    const mine = () => isPhone() || activeWin.value?.id === winId;
+    const mine = () => ownsKeys(winId);
     const down = (e: KeyboardEvent) => {
       if (!mine() || e.ctrlKey || e.altKey || e.metaKey) return;
       const t = e.target as HTMLElement | null;

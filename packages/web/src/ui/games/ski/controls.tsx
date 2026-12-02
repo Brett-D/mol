@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { RefObject } from 'preact';
-import { activeWin } from '../../../state/windows.ts';
-import { isPhone } from '../../components/common.tsx';
+import { isPhone, ownsKeys } from '../../components/common.tsx';
 import { pushAction, type Action, type Rig } from './view.ts';
 
 /**
@@ -15,7 +14,7 @@ export function useSkiKeys(rig: Rig, winId: string, steer: () => boolean, specia
   sp.current = special;
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
-      if (!isPhone() && activeWin.value?.id !== winId) return;
+      if (!ownsKeys(winId)) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;

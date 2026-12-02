@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeWin, closeWin, focusWin, openWin } from '../src/state/windows.ts';
+import { activeWin, closeWin, focusWin, openWin, phoneTopWin } from '../src/state/windows.ts';
 
 describe('window stacking', () => {
   it('opens background windows under the active one, even after the top window closed', () => {
@@ -21,5 +21,15 @@ describe('window stacking', () => {
     closeWin(rc.id);
     focusWin(room.id);
     expect(activeWin.value?.id).toBe(room.id);
+  });
+
+  it('on phones, the screen in front is the newest non-tab window (a covered game loses the keyboard)', () => {
+    const game = openWin('game', { game: 'calculator' }, { key: 'game:calculator' });
+    expect(phoneTopWin.value?.id).toBe(game.id);
+    const im = openWin('im', { convId: 'x' }, { key: 'im:x' });
+    focusWin(openWin('buddylist').id);
+    expect(phoneTopWin.value?.id).toBe(im.id);
+    closeWin(im.id);
+    expect(phoneTopWin.value?.id).toBe(game.id);
   });
 });

@@ -6,7 +6,7 @@ import { runCss } from '../../lib/editor.ts';
 import { runColors } from '../../lib/contrast.ts';
 import { theme } from '../../lib/theme.ts';
 import { iconUrl, mode } from '../../state/store.ts';
-import { closeWin, type Win } from '../../state/windows.ts';
+import { activeWin, closeWin, phoneTopWin, type Win } from '../../state/windows.ts';
 import { EmojiTab } from './EmojiTab.tsx';
 import '../../styles/emoji.css';
 
@@ -24,6 +24,8 @@ export function useClose(): () => void {
 }
 
 export const isPhone = () => mode.value === 'messenger';
+/** Whether a window is the one in front (the active XP window, or the screen showing on a phone), so it gets the keyboard. */
+export const ownsKeys = (winId: string) => (isPhone() ? phoneTopWin.value?.id === winId : activeWin.value?.id === winId);
 
 export const APP_ICON = '/app-icons/mol-icon-64.png';
 export const ui = (name: string) => `/ui/${name}.png`;

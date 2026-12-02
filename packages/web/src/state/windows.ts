@@ -85,6 +85,13 @@ export const wins = signal<Win[]>([]);
 let seq = 0;
 let zTop = 10;
 
+/** Phones show one screen at a time: the newest open window that isn't a tab (Buddy List, Chats). */
+export const PHONE_TAB_KINDS: ReadonlySet<WinKind> = new Set<WinKind>(['buddylist', 'chats']);
+export const phoneTopWin = computed(() => {
+  const stack = wins.value.filter((w) => !w.min && !PHONE_TAB_KINDS.has(w.kind));
+  return stack.length ? stack.reduce((a, b) => (a.z > b.z ? a : b)) : null;
+});
+
 export const activeWin = computed(() => {
   const visible = wins.value.filter((w) => !w.min);
   return visible.length ? visible.reduce((a, b) => (a.z > b.z ? a : b)) : null;

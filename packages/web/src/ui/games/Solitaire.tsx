@@ -1,7 +1,6 @@
 import './solitaire.css';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { activeWin } from '../../state/windows.ts';
-import { MenuBar, isPhone, useWin } from '../components/common.tsx';
+import { MenuBar, isPhone, useWin, ownsKeys } from '../components/common.tsx';
 import { CARD_RATIO, CardBack, CardFace, SUIT_CHARS } from './cards.tsx';
 import {
   type Card,
@@ -214,7 +213,7 @@ export default function Solitaire() {
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
-    if (activeWin.value?.id !== win.id) return;
+    if (!ownsKeys(win.id)) return;
     if (e.key === 'F2') {
       e.preventDefault();
       newGame();

@@ -1,7 +1,6 @@
 import './calculator.css';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { activeWin } from '../../state/windows.ts';
-import { MenuBar, isPhone, useClose, useWin } from '../components/common.tsx';
+import { MenuBar, isPhone, useClose, useWin, ownsKeys } from '../components/common.tsx';
 import { type CalcState, type Key, display, hasMemory, initialState, paste, press } from './calc-logic.ts';
 
 interface Btn {
@@ -69,7 +68,7 @@ export default function Calculator() {
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (!isPhone() && activeWin.value?.id !== win.id) return;
+      if (!ownsKeys(win.id)) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.closest('input, textarea, select') || t.isContentEditable)) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {

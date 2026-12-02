@@ -1,7 +1,6 @@
 import './minesweeper.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { activeWin } from '../../state/windows.ts';
-import { MenuBar, type MenuItem, isPhone, useClose, useWin } from '../components/common.tsx';
+import { MenuBar, type MenuItem, isPhone, useClose, useWin, ownsKeys } from '../components/common.tsx';
 import { type Board, LEVELS, type LevelId, chord, createBoard, emptyBoard, minesLeft, mulberry32, reveal, toggleFlag } from './mines-logic.ts';
 
 const BEST_KEY = 'mol.minehunt.best';
@@ -181,7 +180,7 @@ export default function Minesweeper() {
   // F2 starts a new game.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key !== 'F2' || (!isPhone() && activeWin.value?.id !== win.id)) return;
+      if (e.key !== 'F2' || !ownsKeys(win.id)) return;
       e.preventDefault();
       newGame();
     };

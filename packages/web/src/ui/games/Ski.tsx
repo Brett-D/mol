@@ -1,7 +1,6 @@
 import { effect, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { activeWin } from '../../state/windows.ts';
-import { isPhone, useWin } from '../components/common.tsx';
+import { isPhone, useWin, ownsKeys } from '../components/common.tsx';
 import { askTilt, canvasPointer, SkiPad, tiltAvailable, useSkiKeys, useTilt } from './ski/controls.tsx';
 import { BEAST_AT_M, SLALOM_GATES, SLALOM_PENALTY_MS, STEP_MS, TRICKS, createGame, distanceM, raceTime, speedKmh, step, type Fx, type GameState } from './ski/engine.ts';
 import { fmtTime } from './ski/race.ts';
@@ -250,9 +249,9 @@ export default function Ski() {
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('blur', autoPause);
     const dispose = effect(() => {
-      const active = activeWin.value?.id === win.id;
-      // outside the effect's tracking, so it only re-runs when the active window changes
-      if (!isPhone() && !active) queueMicrotask(autoPause);
+      const active = ownsKeys(win.id);
+      // outside the effect's tracking, so it only re-runs when the front window changes
+      if (!active) queueMicrotask(autoPause);
     });
     return () => {
       document.removeEventListener('visibilitychange', onVis);

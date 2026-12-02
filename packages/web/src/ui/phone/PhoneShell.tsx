@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signOff } from '../../state/session.ts';
 import { balloons, conversations, invites, me, myAway, setMode, users } from '../../state/store.ts';
-import { closeWin, openWin, type Win, wins } from '../../state/windows.ts';
+import { closeWin, openWin, PHONE_TAB_KINDS, phoneTopWin, type Win, wins } from '../../state/windows.ts';
 import { unreadCount } from '../../state/chat.ts';
 import { APP_ICON, BuddyIcon, ui, WinCtx } from '../components/common.tsx';
 import { REGISTRY } from '../registry.tsx';
@@ -170,8 +170,8 @@ export function PhoneShell() {
   }, []);
 
   // Screens stacked over the tabs: every open window except the Buddy List (which is a tab).
-  const stack = wins.value.filter((w) => !w.min && w.kind !== 'buddylist' && w.kind !== 'chats').sort((a, b) => a.z - b.z);
-  const top = stack[stack.length - 1];
+  const stack = wins.value.filter((w) => !w.min && !PHONE_TAB_KINDS.has(w.kind));
+  const top = phoneTopWin.value ?? undefined;
 
   const header = (w: Win | null, title: string, sub?: string) => {
     const def = w ? REGISTRY[w.kind] : null;

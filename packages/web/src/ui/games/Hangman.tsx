@@ -1,8 +1,7 @@
 import './hangman.css';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { userName, users } from '../../state/store.ts';
-import { activeWin } from '../../state/windows.ts';
-import { BuddyIcon, isPhone, useWin } from '../components/common.tsx';
+import { BuddyIcon, isPhone, useWin, ownsKeys } from '../components/common.tsx';
 import { GONE_MS, Lobby, type MatchRoom, useMatchRoom } from './lobby.tsx';
 import {
   abandonRound,
@@ -409,7 +408,7 @@ export default function Hangman() {
   // Physical keyboard: letters guess (when this window is active; always on phones).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!phone && activeWin.value?.id !== win.id) return;
+      if (!ownsKeys(win.id)) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;

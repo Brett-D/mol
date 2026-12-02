@@ -1,8 +1,7 @@
 import './dice.css';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { userName, users } from '../../state/store.ts';
-import { activeWin } from '../../state/windows.ts';
-import { BuddyIcon, isPhone, useWin } from '../components/common.tsx';
+import { BuddyIcon, isPhone, useWin, ownsKeys } from '../components/common.tsx';
 import {
   activeOf,
   addCommit,
@@ -354,7 +353,7 @@ export default function Dice() {
   // Keyboard: Space/R rolls, 1–5 hold dice (when this window is active; always on phones).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!phone && activeWin.value?.id !== win.id) return;
+      if (!ownsKeys(win.id)) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
