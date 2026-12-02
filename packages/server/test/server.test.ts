@@ -762,6 +762,35 @@ describe('presence grace period', () => {
   });
 });
 
+describe('live game relay', () => {
+  it('forwards encrypted game traffic to the other members only, without storing it', async () => {
+    const im: Conversation = (await admin.req('POST', '/api/conversations/im', { userId: carol.id })).body;
+    const before = (built.ctx.db.prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n;
+    const [aws, cws, bws] = await Promise.all([connect(admin), connect(carol), connect(bob)]);
+    const carolGot: any[] = [];
+    const bobGot: any[] = [];
+    cws.on('message', (d) => carolGot.push(JSON.parse(String(d))));
+    bws.on('message', (d) => bobGot.push(JSON.parse(String(d))));
+    const frame = (i: number) => JSON.stringify({ t: 'relay', convId: im.id, id: `relay-${i}-abcdef`, epochId: 'ep', nonce: 'n', ct: 'c'.repeat(40), sig: 's' });
+    aws.send(frame(0));
+    await waitFor(() => carolGot.some((m) => m.t === 'relay'));
+    expect(carolGot.find((m) => m.t === 'relay')).toMatchObject({ convId: im.id, senderId: admin.id, id: 'relay-0-abcdef' });
+    // Bob isn't in this conversation, and nothing was stored.
+    bws.send(JSON.stringify({ t: 'relay', convId: im.id, id: 'relay-bob-abcdef', epochId: 'ep', nonce: 'n', ct: 'c', sig: 's' }));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(bobGot.some((m) => m.t === 'relay')).toBe(false);
+    expect(carolGot.some((m) => m.t === 'relay' && m.senderId === bob.id)).toBe(false);
+    expect((built.ctx.db.prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n).toBe(before);
+    // A flood is cut off at the burst limit.
+    for (let i = 1; i <= 200; i++) aws.send(frame(i));
+    await new Promise((r) => setTimeout(r, 300));
+    const n = carolGot.filter((m) => m.t === 'relay').length;
+    expect(n).toBeGreaterThan(50);
+    expect(n).toBeLessThan(120);
+    for (const s of [aws, cws, bws]) s.close();
+  });
+});
+
 describe('files, admin and storage', () => {
   it('stores encrypted file blocks for members only', async () => {
     const im: Conversation = (await alice.req('POST', '/api/conversations/im', { userId: bob.id })).body;

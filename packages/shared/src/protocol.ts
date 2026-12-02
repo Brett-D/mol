@@ -138,6 +138,19 @@ export const ClientWs = z.discriminatedUnion('t', [
   z.object({ t: z.literal('status'), away: RichSchema.nullable(), idleSince: z.number().int().nullable() }),
   /** Whether this tab is on screen; people get push notifications when none of their tabs are. */
   z.object({ t: z.literal('visible'), visible: z.boolean() }),
+  /**
+   * Live game traffic: encrypted and signed with the conversation's key like a message, forwarded to
+   * the members who are online, and never stored.
+   */
+  z.object({
+    t: z.literal('relay'),
+    convId: id,
+    id: z.string().min(8).max(64),
+    epochId: z.string().max(64),
+    nonce: z.string().max(64),
+    ct: z.string().max(8192),
+    sig: z.string().max(128),
+  }),
 ]);
 export type ClientWsMsg = z.infer<typeof ClientWs>;
 
@@ -330,6 +343,7 @@ export type ServerWsMsg =
   | { t: 'invite'; invite: RoomInvite }
   | { t: 'join-request'; convId: string }
   | { t: 'sound-defaults'; defaults: ServerSounds }
+  | { t: 'relay'; convId: string; senderId: string; id: string; epochId: string; nonce: string; ct: string; sig: string }
   /** Your send-rate bucket after a send (drives the bars under Send). */
   | { t: 'rate'; tokens: number; cost: number; at: number }
   | { t: 'library'; id: string; kind: 'icon' | 'picture' | 'sound'; ownerId: string; shared: boolean; gone?: boolean }

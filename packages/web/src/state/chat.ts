@@ -50,6 +50,7 @@ import {
 } from './store.ts';
 import { pinnedSignPk, reconcileUsers, updateVault } from './vault.ts';
 import { handleWallpaperMsg } from './wallpaper.ts';
+import { dispatchRelay, RecentIds, type RelayPayload } from './relay.ts';
 import { activeWin, findWin, flashWin, openWin, closeKey } from './windows.ts';
 
 const epochKeys = new Map<string, Uint8Array>();
@@ -228,6 +229,30 @@ export async function sendContent(convId: string, content: Content): Promise<voi
         : (e as Error).message;
     upsertMsg(convId, { ...local, pending: false, failed: text });
     throw e;
+  }
+}
+
+const relaySeen = new RecentIds();
+
+/** Sends live game traffic to the conversation's online members (encrypted and signed; never stored). */
+export async function sendRelay(convId: string, payload: RelayPayload): Promise<void> {
+  const ep = await ensureSendEpoch(convId);
+  const id = randomId();
+  const wire = encryptMessage({ convId, epochId: ep.id, msgId: id, senderId: me.value!.id }, ep.key, getIdentity().signSk, payload);
+  socket?.send({ t: 'relay', convId, id, epochId: ep.id, ...wire });
+}
+
+async function handleRelay(m: { convId: string; senderId: string; id: string; epochId: string; nonce: string; ct: string; sig: string }) {
+  if (!relaySeen.add(`${m.senderId}:${m.id}`)) return;
+  if (!epochKeys.has(m.epochId)) await loadKeys(m.convId).catch(() => undefined);
+  const key = epochKeys.get(m.epochId);
+  const sender = users.value.get(m.senderId);
+  if (!key || !sender || blocks.value.has(m.senderId)) return;
+  try {
+    const payload = tryKeys(sender, (pk) => decryptMessage({ convId: m.convId, epochId: m.epochId, msgId: m.id, senderId: m.senderId }, m, key, pk));
+    dispatchRelay(m.senderId, payload);
+  } catch {
+    /* forged or not for us */
   }
 }
 
@@ -550,6 +575,9 @@ export function handleServerMessage(msg: ServerWsMsg, onKicked: (until: number) 
       break;
     case 'wallpaper':
       handleWallpaperMsg(msg);
+      break;
+    case 'relay':
+      void handleRelay(msg);
       break;
     case 'rate':
       // Our own clock, so a phone whose clock is off still refills correctly.
