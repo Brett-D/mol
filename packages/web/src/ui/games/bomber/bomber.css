@@ -1,0 +1,280 @@
+/* Bomber Arena */
+.bomb-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--xp-face, #ece9d8);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Players across the top */
+.bomb-hud {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid #aca899;
+}
+.bomb-pl {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 2px 4px;
+  background: #fff;
+  border: 1px solid #b6bcc6;
+  border-left: 4px solid var(--pc);
+  border-radius: 3px;
+}
+.bomb-pl.me {
+  box-shadow: inset 0 0 0 1px var(--pc);
+  background: #fffdf2;
+}
+.bomb-pl.dead .bomb-face {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.bomb-pl.dc,
+.bomb-pl.out {
+  opacity: 0.55;
+}
+.bomb-face {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  border: 2px solid var(--pc);
+  border-radius: 3px;
+  background: var(--pc);
+}
+.bomb-pl-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.bomb-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bomb-stars {
+  color: #d08a00;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.bomb-stars small {
+  color: #a33;
+  letter-spacing: 0;
+}
+.bomb-stats {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  color: #333;
+  white-space: nowrap;
+}
+.bomb-stats img {
+  width: 12px;
+  height: 12px;
+  image-rendering: pixelated;
+  margin-left: 4px;
+}
+.bomb-stats img:first-child {
+  margin-left: 0;
+}
+.bomb-clock {
+  flex: none;
+  min-width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #1b1b24;
+  color: #7cff7c;
+  font: bold 13px Tahoma, Verdana, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.bomb-clock small {
+  color: #bbb;
+  font-size: 10px;
+  font-weight: normal;
+}
+.bomb-clock.hurry span {
+  color: #ff6a4a;
+}
+
+/* The arena */
+.bomb-arena {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #1f2d1e;
+}
+.bomb-canvas {
+  display: block;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 2px #0c120b;
+}
+.bomb-banner {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  transform: translate(-50%, -50%);
+  max-width: 90%;
+  padding: 10px 18px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background: rgba(14, 14, 26, 0.75);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+.bomb-banner b {
+  display: block;
+  font: bold 24px Tahoma, Verdana, sans-serif;
+  text-shadow: 2px 2px 0 #000;
+}
+.bomb-banner.count {
+  background: none;
+  border-color: transparent;
+}
+.bomb-banner.count b {
+  font-size: 56px;
+  color: #ffd23f;
+  text-shadow:
+    3px 3px 0 #000,
+    -1px -1px 0 #000;
+}
+.bomb-banner.count small {
+  text-shadow: 1px 1px 0 #000;
+}
+.bomb-banner small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.bomb-banner .btn {
+  pointer-events: auto;
+  margin-top: 10px;
+}
+.bomb-note {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 11px;
+}
+.bomb-help {
+  flex: none;
+  padding: 3px 4px;
+  color: #555;
+  font-size: 11px;
+  text-align: center;
+}
+.bomb-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid #b6bcc6;
+  border-radius: 3px;
+  background: #fff;
+  font-size: 12px;
+}
+
+/* Phones: touch controls under the arena */
+.bomb-phone .bomb-hud {
+  flex-wrap: wrap;
+}
+.bomb-phone .bomb-pl {
+  flex: 1 1 40%;
+}
+.bomb-phone .bomb-clock {
+  flex: 1 1 100%;
+  flex-direction: row;
+  gap: 8px;
+}
+.bomb-pad {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 18px calc(10px + env(safe-area-inset-bottom, 0px));
+  touch-action: none;
+}
+.bomb-dpad {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  border: 2px solid #8c887a;
+  border-radius: 50%;
+  background: radial-gradient(circle, #dedbcc, #b9b5a2);
+  touch-action: none;
+}
+.bomb-dpad span {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #8c887a;
+  border-radius: 8px;
+  background: #f6f5f0;
+  color: #333;
+  font-size: 22px;
+  pointer-events: none;
+}
+.bomb-dpad .u {
+  left: 54px;
+  top: 0;
+}
+.bomb-dpad .r {
+  right: 0;
+  top: 54px;
+}
+.bomb-dpad .d {
+  left: 54px;
+  bottom: 0;
+}
+.bomb-dpad .l {
+  left: 0;
+  top: 54px;
+}
+.bomb-dpad[data-dir='1'] .u,
+.bomb-dpad[data-dir='2'] .r,
+.bomb-dpad[data-dir='3'] .d,
+.bomb-dpad[data-dir='4'] .l {
+  background: #316ac5;
+  color: #fff;
+}
+.bomb-bombbtn {
+  width: 108px;
+  height: 108px;
+  border: 3px solid #7a1208;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff8a6a, #c8281a);
+  box-shadow: 0 4px 0 #5a0a04;
+  color: #fff;
+  font: bold 20px Tahoma, Verdana, sans-serif;
+  text-shadow: 1px 1px 0 #000;
+  touch-action: none;
+}
+.bomb-bombbtn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #5a0a04;
+}
