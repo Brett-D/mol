@@ -7,7 +7,7 @@
  * Obstacles are anchored at their base (bottom centre); the skier is anchored at the feet.
  */
 
-export type Mode = 'freestyle' | 'slalom' | 'long';
+export type Mode = 'freestyle' | 'slalom' | 'long' | 'race';
 
 export const STEP_MS = 1000 / 60;
 export const CHUNK = 400;
@@ -20,6 +20,8 @@ export const BEAST_AGAIN_M = 1000;
 /** px/s: faster than straight skiing (300), slower than a tuck (420). */
 export const BEAST_SPEED = 340;
 export const SLALOM_GATES = 20;
+/** Race mode: the finish line is this far down. */
+export const RACE_M = 1500;
 export const SLALOM_PENALTY_MS = 5000;
 /** Slalom: the corridor (|x| < LANE) kept free of crash obstacles. */
 export const SLALOM_LANE = 240;
@@ -70,12 +72,20 @@ export interface Chunk {
 export interface CourseOptions {
   /** No generated obstacles or other skiers (tests, tutorials); slalom gates are still placed. */
   empty?: boolean;
+  /** Other skiers and snowboarders on the slope (default true). */
+  npcs?: boolean;
+}
+
+export interface GameOptions extends CourseOptions {
+  /** The snow beast chases this skier in Freestyle / Long Run (default true; multiplayer runs its own). */
+  beast?: boolean;
 }
 
 export interface Course {
   seed: number;
   mode: Mode;
   empty: boolean;
+  npcs: boolean;
   gates: Gate[];
   finishY: number | null;
   /** Lazily generated chunks: a memo of a pure function of (seed, mode, cx, cy), plus placed obstacles. */
@@ -107,7 +117,7 @@ export function rng(seed: number): () => number {
   };
 }
 
-const MODE_SALT: Record<Mode, number> = { freestyle: 11, slalom: 23, long: 37 };
+const MODE_SALT: Record<Mode, number> = { freestyle: 11, slalom: 23, long: 37, race: 53 };
 
 // ---------- course ----------
 
@@ -124,7 +134,8 @@ export function createCourse(seed: number, mode: Mode, opts: CourseOptions = {})
     }
     finishY = Math.round(y + 160);
   }
-  return { seed: seed >>> 0, mode, empty: !!opts.empty, gates, finishY, chunks: new Map(), placed: 0 };
+  if (mode === 'race') finishY = RACE_M * PX_PER_M;
+  return { seed: seed >>> 0, mode, empty: !!opts.empty, npcs: opts.npcs !== false, gates, finishY, chunks: new Map(), placed: 0 };
 }
 
 const KIND_WEIGHTS = (mode: Mode): [ObstacleKind, number][] => [
@@ -135,7 +146,7 @@ const KIND_WEIGHTS = (mode: Mode): [ObstacleKind, number][] => [
   ['rock', 9],
   ['stump', 6],
   ['mogul', 8],
-  ['ramp', mode === 'freestyle' ? 10 : 4],
+  ['ramp', mode === 'freestyle' ? 10 : mode === 'race' ? 6 : 4],
   ['marker', 2],
   ['sign', 1.5],
 ];
@@ -375,7 +386,7 @@ export interface SkiInput {
   jump?: boolean;
 }
 
-export function createGame(seed: number, mode: Mode, opts: CourseOptions = {}): GameState {
+export function createGame(seed: number, mode: Mode, opts: GameOptions = {}): GameState {
   return {
     course: createCourse(seed, mode, opts),
     mode,
@@ -386,7 +397,7 @@ export function createGame(seed: number, mode: Mode, opts: CourseOptions = {}): 
     npcs: [],
     npcRow: 0,
     beast: null,
-    beastNextY: mode === 'slalom' ? null : BEAST_AT_M * PX_PER_M,
+    beastNextY: (mode === 'freestyle' || mode === 'long') && opts.beast !== false ? BEAST_AT_M * PX_PER_M : null,
     gate: 0,
     gatesPassed: 0,
     gatesMissed: 0,
@@ -508,7 +519,7 @@ function collide(s: GameState, p: Skier, t: number, fx: Fx[]) {
 }
 
 function spawnNpcs(s: GameState, row: number) {
-  if (row < 2 || s.course.empty || s.mode === 'slalom') return;
+  if (row < 2 || s.course.empty || !s.course.npcs || s.mode === 'slalom') return;
   const r = rng(hash(s.course.seed, 99, row));
   const count = (r() < 0.5 ? 1 : 0) + (r() < 0.2 ? 1 : 0);
   for (let i = 0; i < count; i++) {
@@ -546,43 +557,67 @@ function moveNpcs(s: GameState, t: number, dt: number) {
   s.npcs = s.npcs.filter((n) => n.y > s.player.y - 600 && n.y < s.player.y + 3000);
 }
 
-function moveBeast(s: GameState, p: Skier, t: number, dt: number, fx: Fx[]) {
+/** Where the beast appears when it starts chasing a skier at (x, y). */
+export function spawnBeast(seed: number, x: number, y: number): Beast {
+  const side = hash(seed, Math.floor(y)) & 1 ? -1 : 1;
+  return { x: x + side * 140, y: y - 300, vx: 0, vy: 0 };
+}
+
+/** The beast after running towards (x, y) for dtMs. */
+export function chase(b: Beast, x: number, y: number, dtMs: number): Beast {
+  const n = { ...b };
+  const dx = x - b.x;
+  const dy = y - b.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  const move = Math.min(d, (BEAST_SPEED * dtMs) / 1000);
+  if (d > 0) {
+    n.vx = (dx / d) * BEAST_SPEED;
+    n.vy = (dy / d) * BEAST_SPEED;
+    n.x += (dx / d) * move;
+    n.y += (dy / d) * move;
+  }
+  return n;
+}
+
+export const beastReaches = (b: Beast, x: number, y: number) => Math.abs(x - b.x) < 9 && Math.abs(y - b.y) < 9;
+/** The beast is this far behind and gives up. */
+export const BEAST_GIVE_UP = 2600;
+
+function grab(s: GameState, b: Beast, fx: Fx[]) {
+  const p = s.player;
+  s.status = 'caught';
+  s.endT = s.t;
+  s.beast = { ...b, x: p.x, y: p.y };
+  p.speed = 0;
+  p.air = 0;
+  p.airTotal = 0;
+  p.trick = 0;
+  p.trickMs = 0;
+  fx.push('caught');
+}
+
+/** The run ends in the beast's arms (multiplayer: a beast simulated outside the engine). */
+export function caughtBy(prev: GameState, b: Beast): GameState {
+  const s: GameState = { ...prev, player: { ...prev.player }, fx: [...prev.fx] };
+  if (s.status === 'play') grab(s, b, s.fx);
+  return s;
+}
+
+function moveBeast(s: GameState, p: Skier, dt: number, fx: Fx[]) {
   if (s.beastNextY === null) return;
   if (!s.beast) {
     if (p.y < s.beastNextY) return;
-    const side = hash(s.course.seed, Math.floor(p.y)) & 1 ? -1 : 1;
-    s.beast = { x: p.x + side * 140, y: p.y - 300, vx: 0, vy: 0 };
+    s.beast = spawnBeast(s.course.seed, p.x, p.y);
     fx.push('beast');
   }
-  const b = { ...s.beast };
-  s.beast = b;
-  const dx = p.x - b.x;
-  const dy = p.y - b.y;
-  if (dy > 2600) {
+  if (p.y - s.beast.y > BEAST_GIVE_UP) {
     s.beast = null;
     s.beastNextY = p.y + BEAST_AGAIN_M * PX_PER_M;
     return;
   }
-  const d = Math.sqrt(dx * dx + dy * dy);
-  const move = Math.min(d, (BEAST_SPEED * dt) / 1000);
-  if (d > 0) {
-    b.vx = (dx / d) * BEAST_SPEED;
-    b.vy = (dy / d) * BEAST_SPEED;
-    b.x += (dx / d) * move;
-    b.y += (dy / d) * move;
-  }
-  if (Math.abs(p.x - b.x) < 9 && Math.abs(p.y - b.y) < 9) {
-    s.status = 'caught';
-    s.endT = t;
-    b.x = p.x;
-    b.y = p.y;
-    p.speed = 0;
-    p.air = 0;
-    p.airTotal = 0;
-    p.trick = 0;
-    p.trickMs = 0;
-    fx.push('caught');
-  }
+  const b = chase(s.beast, p.x, p.y, dt);
+  s.beast = b;
+  if (beastReaches(b, p.x, p.y)) grab(s, b, fx);
 }
 
 function checkGates(s: GameState, p: Skier, t: number, fx: Fx[]) {
@@ -649,8 +684,8 @@ export function step(prev: GameState, input: SkiInput, dtMs: number): GameState 
   while (s.npcRow < row + 2) spawnNpcs(s, ++s.npcRow);
   moveNpcs(s, t, dtMs);
   if (p.air <= 0 && !isCrashed(p, t)) collide(s, p, t, fx);
-  if (s.course.gates.length) checkGates(s, p, t, fx);
-  moveBeast(s, p, t, dtMs, fx);
+  if (s.course.finishY !== null) checkGates(s, p, t, fx);
+  moveBeast(s, p, dtMs, fx);
   return s;
 }
 

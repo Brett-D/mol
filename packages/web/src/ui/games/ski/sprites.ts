@@ -251,7 +251,18 @@ const SKIER_PALS: Pal[] = [
   { y: '#8e44ad', w: '#ffffff', k: '#1a1a1a', s: '#e8b48a', r: '#2e9e4f', R: '#1d6b34', b: '#333333', B: '#1a1a1a', g: '#8a8a8a', n: '#1d4fa8' },
   { y: '#e83e8c', w: '#ffffff', k: '#1a1a1a', s: '#c98e67', r: '#2b8fd6', R: '#1a5f94', b: '#5b3a1a', B: '#3a240f', g: '#8a8a8a', n: '#c62828' },
   { y: '#ff7f11', w: '#ffffff', k: '#1a1a1a', s: '#f0c090', r: '#7b4fd1', R: '#4f2f94', b: '#2d2d2d', B: '#151515', g: '#8a8a8a', n: '#e0457b' },
+  { y: '#2b8fd6', w: '#ffffff', k: '#1a1a1a', s: '#e8b48a', r: '#f5c400', R: '#b38f00', b: '#1d3d6b', B: '#10233f', g: '#8a8a8a', n: '#d62828' },
+  { y: '#d62828', w: '#ffffff', k: '#1a1a1a', s: '#8d5a3b', r: '#14a39a', R: '#0b6e68', b: '#333333', B: '#1a1a1a', g: '#8a8a8a', n: '#f5c400' },
+  { y: '#2e9e4f', w: '#ffffff', k: '#1a1a1a', s: '#f0c090', r: '#ff7f11', R: '#b35500', b: '#3b2a5c', B: '#241838', g: '#8a8a8a', n: '#1d4fa8' },
+  { y: '#ffffff', w: '#d62828', k: '#1a1a1a', s: '#c98e67', r: '#1c1c3c', R: '#0d0d22', b: '#8a8a8a', B: '#5a5a5a', g: '#8a8a8a', n: '#ff7f11' },
+  { y: '#f5c400', w: '#1a1a1a', k: '#1a1a1a', s: '#e8b48a', r: '#e83e8c', R: '#a3205d', b: '#24407a', B: '#162a52', g: '#8a8a8a', n: '#2e9e4f' },
+  { y: '#7b4fd1', w: '#f5c400', k: '#1a1a1a', s: '#f0c090', r: '#8fd14f', R: '#5b8f2a', b: '#2d2d2d', B: '#151515', g: '#8a8a8a', n: '#7b4fd1' },
+  { y: '#14a39a', w: '#ffffff', k: '#1a1a1a', s: '#8d5a3b', r: '#c0392b', R: '#7f2219', b: '#4a4a4a', B: '#2a2a2a', g: '#8a8a8a', n: '#14a39a' },
+  { y: '#1c1c3c', w: '#ff7f11', k: '#1a1a1a', s: '#e8b48a', r: '#e6e6e6', R: '#a8a8a8', b: '#1c1c3c', B: '#0d0d22', g: '#8a8a8a', n: '#e83e8c' },
 ];
+
+/** How many skier outfits there are (0 is the player's own). */
+export const SKIER_PALETTES = SKIER_PALS.length;
 
 type BodyName = 'front' | 'back' | 'quarter' | 'side' | 'tuck' | 'air';
 

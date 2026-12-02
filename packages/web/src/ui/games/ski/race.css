@@ -1,0 +1,204 @@
+/* MOL Ski Race / MOL Ski Open (on top of ski.css) */
+.ski-hud .ski-place b {
+  color: #0846b0;
+}
+
+.ski-board {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  min-width: 150px;
+  max-width: 46%;
+  padding: 2px 5px 3px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #7f9db9;
+  box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.15);
+  color: #000;
+}
+.ski-board-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 1px;
+  border-bottom: 1px solid #d0dcec;
+}
+.ski-board-head b {
+  flex: 1;
+}
+.ski-mini {
+  min-width: 20px;
+  height: 18px;
+  padding: 0 4px;
+  font: 11px Tahoma, sans-serif;
+  color: #777;
+  background: #f4f4f4;
+  border: 1px solid #a0a0a0;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.ski-mini.on {
+  color: #0a246a;
+  background: #dfe8f7;
+  border-color: #316ac5;
+}
+.ski-board-row {
+  display: flex;
+  gap: 5px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.ski-board-row .pl {
+  width: 1.6em;
+  text-align: right;
+  color: #555;
+}
+.ski-board-row .nm {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ski-board-row .sc {
+  font-variant-numeric: tabular-nums;
+}
+.ski-board-row.me {
+  font-weight: bold;
+  color: #0846b0;
+}
+.ski-board-row.done .sc::after {
+  content: ' ✓';
+  color: #1a8a3a;
+}
+.ski-board-row.out {
+  color: #888;
+}
+
+.ski-count {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: bold 64px Tahoma, 'Segoe UI', sans-serif;
+  color: #0a5bd8;
+  text-shadow:
+    2px 2px 0 #fff,
+    -2px -2px 0 #fff,
+    3px 3px 0 rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  animation: ski-count 0.9s ease-out forwards;
+}
+.ski-count.go {
+  color: #1a9a3a;
+}
+@keyframes ski-count {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0.85;
+  }
+}
+
+.ski-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  max-width: 92%;
+  padding: 3px 10px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #7f9db9;
+  border-radius: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  color: #0a246a;
+}
+.ski-phone .ski-banner {
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+.ski-phone .ski-board {
+  font-size: 12px;
+  min-width: 140px;
+}
+.ski-phone .ski-mini {
+  min-width: 36px;
+  height: 30px;
+  font-size: 13px;
+}
+
+.ski-panel.ski-wide {
+  width: min(560px, 100%);
+}
+.ski-public {
+  margin: -4px 0 6px;
+  font-size: 10px;
+  font-style: italic;
+  color: #555;
+  text-align: left;
+}
+.ski-cols {
+  display: flex;
+  gap: 12px;
+  text-align: left;
+}
+.ski-cols > div {
+  flex: 1;
+  min-width: 0;
+}
+.ski-phone .ski-cols {
+  flex-direction: column;
+}
+.ski-results {
+  width: 100%;
+  margin: 4px 0 8px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.ski-results td {
+  padding: 1px 4px;
+  border-bottom: 1px solid #d8d4c4;
+}
+.ski-results td:first-child {
+  width: 3em;
+  color: #555;
+}
+.ski-results td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ski-results tr.me td {
+  font-weight: bold;
+  color: #0846b0;
+}
+.ski-open-mode {
+  margin-bottom: 6px;
+  text-align: left;
+}
+.ski-open-count {
+  margin: 6px 0 8px;
+  padding: 4px;
+  font-weight: bold;
+  background: #fff;
+  border: 1px solid #7f9db9;
+}
+.ski-open-members ul {
+  margin: 2px 0 8px;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.ski-open-members li.me {
+  font-weight: bold;
+}
+.ski-open-tip {
+  margin-bottom: 0;
+}
+.ski-lobby-help {
+  margin: 4px 0 8px;
+}
