@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeWin, closeWin, focusWin, openWin, phoneTopWin } from '../src/state/windows.ts';
+import { activeWin, closeWin, focusWin, openWin, phoneTopWin, toggleMax } from '../src/state/windows.ts';
 
 describe('window stacking', () => {
   it('opens background windows under the active one, even after the top window closed', () => {
@@ -17,6 +17,8 @@ describe('window stacking', () => {
     const room = openWin('room', { convId: 'r' }, { key: 'room:r' });
     expect(activeWin.value?.id).toBe(rc.id);
     focusWin(room.id);
+    expect(activeWin.value?.id).toBe(rc.id);
+    toggleMax(room.id);
     expect(activeWin.value?.id).toBe(rc.id);
     closeWin(rc.id);
     focusWin(room.id);
