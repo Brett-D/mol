@@ -55,7 +55,7 @@ export function buildFrame(c: BashClient, scene: Scene, cam: { x: number; y: num
     if (!def) return;
     ents.push({ k: 'performer', i, kind: def.kind, x: def.x, y: def.y, lvl: row[0], yaw: row[1] / 100 });
     if (row[0] >= 3 && Math.random() < 0.3)
-      scene.parts.push({ x: def.x + (Math.random() - 0.5) * 0.6, y: def.y + (Math.random() - 0.5) * 0.6, z: 1, vx: 0, vy: 0, vz: -0.4, life: 1.2, c: PARTY_PALETTE[Math.floor(Math.random() * PARTY_PALETTE.length)], s: 0.03, g: 0.5 });
+      scene.parts.push({ x: def.x + (Math.random() - 0.5) * 0.6, y: def.y + (Math.random() - 0.5) * 0.6, z: 1, vx: 0, vy: 0, vz: -0.4, life: 1.2, c: PARTY_PALETTE[Math.floor(Math.random() * PARTY_PALETTE.length)], s: 0.03, g: 0.5, flake: true });
   });
   for (const r of lerpRows(a.pj, b.pj, f, [2, 3, 4])) ents.push({ k: 'proj', id: r[0], kind: r[1], x: r[2] / 100, y: r[3] / 100, z: r[4] / 100 });
   const dt = Math.max(0.05, (b.k - a.k) * 0.05);

@@ -297,6 +297,17 @@ export function buildLevel(m: GameMap): Level {
   for (const f of sofas) lights.push({ ...faceCenter({ ...f, tx: f.tx + f.dy * 0.72, ty: f.ty - f.dx * 0.72 }, 0.2), h: 0.6, c: [0.75, 0.52, 0.26], r: 2 });
   for (const c of corners) if (c.lamp) lights.push({ x: c.x + 0.5 + c.ax * 0.3, y: c.y + 0.5 + c.ay * 0.3, h: 0.95, c: [0.85, 0.6, 0.32], r: 2.8 });
   for (const c of chandeliers) lights.push({ x: c.x, y: c.y, h: 1.25, c: [1, 0.84, 0.58], r: 4.8 });
+  // The light coves: a soft emitter every few tiles round the rim of each recess, so they also wash the
+  // walls, furniture and characters below (the glowing strips themselves are drawn further down).
+  if (!outdoor)
+    for (let ty = 1; ty < m.h - 1; ty++)
+      for (let tx = 1; tx < m.w - 1; tx++) {
+        if (!isInner(tx, ty) || (tx + ty * 3) % 4) continue;
+        const edge = DIRS.find(([dx, dy]) => !isInner(tx + dx, ty + dy));
+        if (!edge) continue;
+        const k = coveColor(tx, ty, tx + ty);
+        lights.push({ x: tx + 0.5 + edge[0] * 0.45, y: ty + 0.5 + edge[1] * 0.45, h: WALL_H, c: [(((k >> 16) & 255) / 255) * 0.32, (((k >> 8) & 255) / 255) * 0.32, ((k & 255) / 255) * 0.32], r: 2.6 });
+      }
   const lampTiles: { x: number; y: number }[] = [];
   for (let ty = 1; ty < m.h - 1; ty++)
     for (let tx = 1; tx < m.w - 1; tx++) {
