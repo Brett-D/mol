@@ -72,6 +72,58 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+const PART_VERT = `
+attribute vec3 pcolor;
+attribute float psize;
+attribute float pfade;
+attribute float pflake;
+uniform float scale;
+uniform float maxPx;
+varying vec3 vCol;
+varying float vFade;
+varying float vFlake;
+varying float vRot;
+#include <fog_pars_vertex>
+void main() {
+  vCol = pcolor;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  float d = max(0.01, -mvPosition.z);
+  // Spray that starts at the muzzle would otherwise fill the screen; fade it in over the first half metre.
+  vFade = pfade * smoothstep(0.15, 0.5, d);
+  vFlake = pflake;
+  vRot = fract(sin(dot(position.xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
+  gl_PointSize = clamp(psize * scale / d, 1.0, maxPx);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+
+const PART_FRAG = `
+varying vec3 vCol;
+varying float vFade;
+varying float vFlake;
+varying float vRot;
+#include <fog_pars_fragment>
+void main() {
+  vec2 p = gl_PointCoord - 0.5;
+  float a;
+  vec3 col = vCol;
+  if (vFlake > 0.5) {
+    // A paper flake, tumbling: a thin rectangle at a random angle.
+    float c = cos(vRot), s = sin(vRot);
+    vec2 q = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+    a = step(abs(q.x), 0.42) * step(abs(q.y), 0.17 + 0.12 * abs(c));
+  } else {
+    // A droplet: a soft disc with a little highlight.
+    a = 1.0 - smoothstep(0.3, 0.5, length(p));
+    col = mix(col, vec3(1.0), (1.0 - smoothstep(0.0, 0.18, length(p + vec2(0.12, 0.12)))) * 0.45);
+  }
+  a *= vFade;
+  if (a < 0.03) discard;
+  gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+
 export class Renderer3D {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -83,8 +135,13 @@ export class Renderer3D {
   private frame = 0;
   private phases = new Map<string, number>();
   private points: THREE.Points;
+  private pointMat: THREE.ShaderMaterial;
   private pointPos: Float32Array;
   private pointCol: Float32Array;
+  private pointSize: Float32Array;
+  private pointFade: Float32Array;
+  private pointFlake: Float32Array;
+  private col = new THREE.Color();
   private popLights: THREE.PointLight[] = [];
   private head: THREE.Group;
   private headOffset = new THREE.Matrix4().makeTranslation(0, 0.13, 0.01);
@@ -119,10 +176,25 @@ export class Renderer3D {
     const N = quality === 'low' ? 400 : 900;
     this.pointPos = new Float32Array(N * 3);
     this.pointCol = new Float32Array(N * 3);
+    this.pointSize = new Float32Array(N);
+    this.pointFade = new Float32Array(N);
+    this.pointFlake = new Float32Array(N);
     const pg = new THREE.BufferGeometry();
-    pg.setAttribute('position', new THREE.BufferAttribute(this.pointPos, 3).setUsage(THREE.DynamicDrawUsage));
-    pg.setAttribute('color', new THREE.BufferAttribute(this.pointCol, 3).setUsage(THREE.DynamicDrawUsage));
-    this.points = new THREE.Points(pg, new THREE.PointsMaterial({ size: 0.045, vertexColors: true, sizeAttenuation: true }));
+    const dyn = (a: Float32Array, n: number) => new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage);
+    pg.setAttribute('position', dyn(this.pointPos, 3));
+    pg.setAttribute('pcolor', dyn(this.pointCol, 3));
+    pg.setAttribute('psize', dyn(this.pointSize, 1));
+    pg.setAttribute('pfade', dyn(this.pointFade, 1));
+    pg.setAttribute('pflake', dyn(this.pointFlake, 1));
+    this.pointMat = new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), scale: { value: 300 }, maxPx: { value: 8 } },
+      vertexShader: PART_VERT,
+      fragmentShader: PART_FRAG,
+      transparent: true,
+      depthWrite: false,
+      fog: true,
+    });
+    this.points = new THREE.Points(pg, this.pointMat);
     this.points.frustumCulled = false;
     this.scene.add(this.points);
     if (map.bachelor) {
@@ -381,21 +453,27 @@ export class Renderer3D {
         this.objs.delete(k);
       }
 
-    // Particles.
-    const n = Math.min(parts.length, this.pointPos.length / 3);
+    // Particles: soft droplets and tumbling confetti flakes, sized in world units but capped on screen.
+    const n = Math.min(parts.length, this.pointSize.length);
     for (let i = 0; i < n; i++) {
       const p = parts[parts.length - 1 - i];
       this.pointPos[i * 3] = p.x;
       this.pointPos[i * 3 + 1] = p.z;
       this.pointPos[i * 3 + 2] = p.y;
-      this.pointCol[i * 3] = (p.c & 255) / 255;
-      this.pointCol[i * 3 + 1] = ((p.c >> 8) & 255) / 255;
-      this.pointCol[i * 3 + 2] = ((p.c >> 16) & 255) / 255;
+      // Particle colours are 0xAABBGGRR.
+      this.col.setRGB((p.c & 255) / 255, ((p.c >> 8) & 255) / 255, ((p.c >> 16) & 255) / 255, THREE.SRGBColorSpace);
+      this.pointCol[i * 3] = this.col.r;
+      this.pointCol[i * 3 + 1] = this.col.g;
+      this.pointCol[i * 3 + 2] = this.col.b;
+      this.pointSize[i] = p.s * (p.flake ? 1.3 : 1);
+      this.pointFade[i] = Math.min(1, (p.life ?? 1) / 0.25);
+      this.pointFlake[i] = p.flake ? 1 : 0;
     }
     const pg = this.points.geometry;
     pg.setDrawRange(0, n);
-    pg.attributes.position.needsUpdate = true;
-    pg.attributes.color.needsUpdate = true;
+    for (const a of ['position', 'pcolor', 'psize', 'pfade', 'pflake']) pg.attributes[a].needsUpdate = true;
+    this.pointMat.uniforms.scale.value = this.size.h / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    this.pointMat.uniforms.maxPx.value = Math.max(2, this.size.h * 0.02);
 
     // Light pops: muzzle flashes, bursts, confetti.
     const live = [...pops].sort((a, b) => b.life / b.max - a.life / a.max);
@@ -453,6 +531,8 @@ export class Renderer3D {
   dispose(): void {
     this.level.dispose();
     this.actors.dispose();
+    this.points.geometry.dispose();
+    this.pointMat.dispose();
     this.rt?.dispose();
     this.renderer.dispose();
   }

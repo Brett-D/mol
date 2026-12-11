@@ -23,6 +23,10 @@ export interface Particle {
   z: number;
   c: number;
   s: number;
+  /** Seconds left (the 3D renderer fades the last bit). */
+  life?: number;
+  /** Paper confetti (a tumbling flake) rather than a liquid droplet. */
+  flake?: boolean;
 }
 
 export interface Camera {
