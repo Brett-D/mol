@@ -302,7 +302,8 @@ export function buildLevel(m: GameMap): Level {
   if (!outdoor)
     for (let ty = 1; ty < m.h - 1; ty++)
       for (let tx = 1; tx < m.w - 1; tx++) {
-        if (!isInner(tx, ty) || (tx + ty * 3) % 4) continue;
+        // Stride 5 (odd) so the casino's alternating pink and cyan coves both get emitters.
+        if (!isInner(tx, ty) || (tx + ty * 3) % 5) continue;
         const edge = DIRS.find(([dx, dy]) => !isInner(tx + dx, ty + dy));
         if (!edge) continue;
         const k = coveColor(tx, ty, tx + ty);
