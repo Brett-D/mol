@@ -27,6 +27,8 @@ export interface Particle {
   life?: number;
   /** Paper confetti (a tumbling flake) rather than a liquid droplet. */
   flake?: boolean;
+  /** A flake's spin phase (set by the 3D renderer the first time it draws it). */
+  ph?: number;
 }
 
 export interface Camera {

@@ -77,6 +77,7 @@ attribute vec3 pcolor;
 attribute float psize;
 attribute float pfade;
 attribute float pflake;
+attribute float prot;
 uniform float scale;
 uniform float maxPx;
 varying vec3 vCol;
@@ -91,7 +92,7 @@ void main() {
   // Spray that starts at the muzzle would otherwise fill the screen; fade it in over the first half metre.
   vFade = pfade * smoothstep(0.15, 0.5, d);
   vFlake = pflake;
-  vRot = fract(sin(dot(position.xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
+  vRot = prot;
   gl_PointSize = clamp(psize * scale / d, 1.0, maxPx);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -141,6 +142,7 @@ export class Renderer3D {
   private pointSize: Float32Array;
   private pointFade: Float32Array;
   private pointFlake: Float32Array;
+  private pointRot: Float32Array;
   private col = new THREE.Color();
   private popLights: THREE.PointLight[] = [];
   private head: THREE.Group;
@@ -179,6 +181,7 @@ export class Renderer3D {
     this.pointSize = new Float32Array(N);
     this.pointFade = new Float32Array(N);
     this.pointFlake = new Float32Array(N);
+    this.pointRot = new Float32Array(N);
     const pg = new THREE.BufferGeometry();
     const dyn = (a: Float32Array, n: number) => new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage);
     pg.setAttribute('position', dyn(this.pointPos, 3));
@@ -186,6 +189,7 @@ export class Renderer3D {
     pg.setAttribute('psize', dyn(this.pointSize, 1));
     pg.setAttribute('pfade', dyn(this.pointFade, 1));
     pg.setAttribute('pflake', dyn(this.pointFlake, 1));
+    pg.setAttribute('prot', dyn(this.pointRot, 1));
     this.pointMat = new THREE.ShaderMaterial({
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), scale: { value: 300 }, maxPx: { value: 8 } },
       vertexShader: PART_VERT,
@@ -468,10 +472,15 @@ export class Renderer3D {
       this.pointSize[i] = p.s * (p.flake ? 1.3 : 1);
       this.pointFade[i] = Math.min(1, (p.life ?? 1) / 0.25);
       this.pointFlake[i] = p.flake ? 1 : 0;
+      if (p.flake) {
+        // Each flake keeps its own phase and spin rate, so it tumbles smoothly wherever it is.
+        p.ph ??= Math.random() * Math.PI * 2;
+        this.pointRot[i] = p.ph + time * (3 + (p.ph % 1) * 6);
+      }
     }
     const pg = this.points.geometry;
     pg.setDrawRange(0, n);
-    for (const a of ['position', 'pcolor', 'psize', 'pfade', 'pflake']) pg.attributes[a].needsUpdate = true;
+    for (const a of ['position', 'pcolor', 'psize', 'pfade', 'pflake', 'prot']) pg.attributes[a].needsUpdate = true;
     this.pointMat.uniforms.scale.value = this.size.h / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
     this.pointMat.uniforms.maxPx.value = Math.max(2, this.size.h * 0.02);
 
