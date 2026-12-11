@@ -83,7 +83,7 @@ After that, use **Start → MOL Admin → Invites** to invite friends, or switch
 
 A boomer-shooter-style party game with original art, sound and maps (Vegas Hotel Suite and Rooftop Pool Party). Nobody gets hurt: people get soaked or confetti'd and respawn.
 
-- **Graphics:** real 3D (three.js/WebGL2) with lit rooms, low-poly animated characters and pixelated, gritty textures, or **Classic 2.5D** (a raycaster with pixel-art sprites). Pick it, plus Quality (Low/Medium/High) and a CRT look, in the game's Settings. Phones without WebGL2, or too slow for 3D, drop to Low and then to Classic automatically.
+- **Graphics:** real 3D (three.js/WebGL2) with lit, furnished rooms, low-poly animated characters with pixel faces, and pixelated, gritty textures, or **Classic 2.5D** (a raycaster with pixel-art sprites). Pick it, plus Quality (Low/Medium/High) and a CRT look, in the game's Settings. Phones without WebGL2, or too slow for 3D, drop to Low and then to Classic automatically.
 
 - **Modes:** Free-for-all, Teams (Groom's Crew vs Best Man's Crew) with time and frag limits, and **Survival: Protect the Bachelor**, a co-op wave mode where everyone defends the Bachelor (his face is the MOL buddy's) from party poopers, noisy neighbours, paparazzi, bouncers and bosses. Survival has a shop between waves, revives and a per-server leaderboard.
 - **Weapons:** champagne-cork popper, confetti cannon, beer grenades (a splash gets you **wasted**: wobbly, blurry screen, drifting aim, stumbling and briefly reversed strafe), water pistol, super-soaker, and party cash for tipping.

@@ -124,7 +124,7 @@ export class Scene {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.3 + Math.random());
-      this.parts.push({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: Math.random() * speed * 1.2, life: 0.6 + Math.random() * 0.8, c: colors[i % colors.length], s: size, g });
+      this.parts.push({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: Math.random() * speed * 1.2, life: 0.6 + Math.random() * 0.8, c: colors[i % colors.length], s: size, g, flake: colors === PARTY_PALETTE });
     }
   }
 
@@ -132,7 +132,7 @@ export class Scene {
     for (let i = 0; i < n; i++) {
       const t = (d * (i + Math.random())) / n;
       const a = yaw + (Math.random() - 0.5) * spread * 2;
-      this.parts.push({ x: x + Math.cos(a) * t, y: y + Math.sin(a) * t, z: z - 0.08 + Math.tan(pitch) * t, vx: 0, vy: 0, vz: -0.5, life: 0.15 + Math.random() * 0.2, c: colors[i % colors.length], s: size, g: 4 });
+      this.parts.push({ x: x + Math.cos(a) * t, y: y + Math.sin(a) * t, z: z - 0.08 + Math.tan(pitch) * t, vx: 0, vy: 0, vz: -0.5, life: 0.15 + Math.random() * 0.2, c: colors[i % colors.length], s: size, g: 4, flake: colors === PARTY_PALETTE });
     }
   }
 
@@ -149,7 +149,7 @@ export class Scene {
       for (let i = 0; i < 30; i++) {
         const a = this.c.yaw + (Math.random() - 0.5) * 0.5;
         const s = 3 + Math.random() * 5;
-        this.parts.push({ x: me.x + Math.cos(this.c.yaw) * 0.4, y: me.y + Math.sin(this.c.yaw) * 0.4, z: z - 0.1, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: Math.random() * 2, life: 0.8, c: PARTY_PALETTE[i % PARTY_PALETTE.length], s: 0.03, g: 3 });
+        this.parts.push({ x: me.x + Math.cos(this.c.yaw) * 0.4, y: me.y + Math.sin(this.c.yaw) * 0.4, z: z - 0.1, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: Math.random() * 2, life: 0.8, c: PARTY_PALETTE[i % PARTY_PALETTE.length], s: 0.03, g: 3, flake: true });
       }
     } else if (w === W_PISTOL) sfx.squirt();
     else if (w === W_SOAKER) sfx.soak();

@@ -13,6 +13,8 @@ test('opens from the Start menu and runs a bot deathmatch', async ({ browser }) 
   const page = await ctx.newPage();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // A shader that fails to compile (the 3D renderer injects into three's) only logs, so catch that too.
+  page.on('console', (m) => m.type() === 'error' && m.text().includes('THREE') && errors.push(m.text()));
   await page.goto('/');
   await page.click('[data-mode=xp]');
   await page.getByRole('button', { name: 'Start' }).click();
@@ -55,6 +57,8 @@ test('plays Survival on a phone with touch controls', async ({ browser }) => {
   const page = await ctx.newPage();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // A shader that fails to compile (the 3D renderer injects into three's) only logs, so catch that too.
+  page.on('console', (m) => m.type() === 'error' && m.text().includes('THREE') && errors.push(m.text()));
   await page.goto('/');
   // Signed off, Messenger mode only shows Sign On, so open the game from the XP Start menu (touch still drives it).
   await page.click('[data-mode=xp]');

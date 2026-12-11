@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { POWERUP_LIST, type PowerUp } from '@mol/shared/bash';
 import { POWER_ICONS } from '../art.ts';
+import { shadeMaterial } from './actors.ts';
 import { spriteTexture } from './tex.ts';
 
 const mats = new Map<string, THREE.Material>();
@@ -207,21 +208,32 @@ export function throne(): THREE.Group {
   );
 }
 
-/** A big bobblehead with the Bachelor's photo face on the front. */
+/** A big bobblehead with the Bachelor's photo face wrapped round the front of it, like a mask: the photo
+ * covers the front 150 degrees from crown to chin, with hair behind and ears at the sides. */
 export function photoHead(faceUrl: string): THREE.Group {
   const loader = new THREE.TextureLoader();
   const tex = loader.load(faceUrl);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.LinearFilter;
-  const skin = new THREE.MeshLambertMaterial({ color: 0xc8956c });
-  const hair = new THREE.MeshLambertMaterial({ color: 0x3a2412 });
-  const face = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.4 });
-  // Box faces: +x, -x, +y, -y, +z (front), -z.
+  const skin = shadeMaterial(new THREE.MeshLambertMaterial({ color: 0xc8956c }));
+  const hair = shadeMaterial(new THREE.MeshLambertMaterial({ color: 0x4a2e1a }));
+  const face = shadeMaterial(new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.4 }));
+  const W = 2.6;
   const head = new THREE.Group();
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.25, 0.2), [skin, skin, hair, skin, skin, hair]);
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.29), face);
-  front.position.z = 0.101;
-  head.add(back, front);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), skin);
+  skull.scale.set(0.205, 0.265, 0.215);
+  const back = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10, Math.PI / 2 + W / 2 - 0.05, Math.PI * 2 - W + 0.1, 0, 2.3), hair);
+  back.scale.set(0.216, 0.276, 0.226);
+  back.position.y = 0.006;
+  const front = new THREE.Mesh(new THREE.SphereGeometry(0.5, 18, 14, Math.PI / 2 - W / 2, W, 0.22, 2.35), face);
+  front.scale.set(0.212, 0.272, 0.222);
+  head.add(skull, back, front);
+  for (const x of [-0.104, 0.104]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), skin);
+    ear.scale.set(0.03, 0.06, 0.045);
+    ear.position.set(x, -0.005, -0.01);
+    head.add(ear);
+  }
   return head;
 }
